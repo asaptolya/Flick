@@ -71,7 +71,7 @@ internal sealed class Gesture : IDisposable {
   return opts.OrderBy(x=>Array.IndexOf(pref,x)<0?100:Array.IndexOf(pref,x)).ToList();}
  internal static List<string> ChoicesFor(string[] paths,WheelPrefs p,int mode){bool edit=paths.Length==1&&MediaEditor.CanEdit(paths[0]);if(mode==2){var r=p.Templates.Where(x=>x.Fits(paths)).Select(x=>"preset:"+x.Id).ToList();if(paths.All(x=>Engine.Kind(x)=="image"&&Engine.Targets(x).Contains(Engine.Ext(x))))r.Insert(0,"compress");if(edit)r.Insert(0,"edit");return r;}if(mode==3)return ["copy-path","show-folder"];if(paths.Length==0)return [];var allowed=Choices(paths).Where(fmt=>paths.All(f=>p.EnabledFor(Engine.Kind(f),fmt))).ToList();if(edit&&p.EnabledFor(Engine.Kind(paths[0]),"edit"))allowed.Insert(0,"edit");return allowed;}
  int PageCount=>Math.Max(1,(all.Count+5)/6);
- void ShowPage(){if(wheel==null)return;var options=all.Skip(page*6).Take(6).ToList();if(PageCount>1)options.Add("more");wheel.SetOptions(options,payload.Length,Engine.Ext(payload[0]),page+1,PageCount);wheel.Text="Converter Tools - wheel";}
+ void ShowPage(){if(wheel==null)return;var options=all.Skip(page*6).Take(6).ToList();if(PageCount>1)options.Add("more");wheel.SetOptions(options,payload.Length,Engine.Ext(payload[0]),page+1,PageCount);wheel.Text="Flick - wheel";}
  void Hook(Form surface){surface.DragEnter+=Enter;surface.DragOver+=Over;surface.DragDrop+=Drop;}
  void Enter(object? s,DragEventArgs e){e.Effect=DragDropEffects.None;if(shield==null||finished)return;
   // OLE's actual CF_HDROP is the only source of file paths. No clipboard or key capture.
@@ -112,12 +112,12 @@ internal class PassiveForm:Form {
  protected override CreateParams CreateParams {get{var cp=base.CreateParams;cp.ExStyle|=0x80;return cp;}}
 }
 internal sealed class DropShield:PassiveForm {
- public DropShield(){Text="Converter Tools - drop shield";BackColor=Color.Black;Opacity=.035;AllowDrop=true;}
+ public DropShield(){Text="Flick - drop shield";BackColor=Color.Black;Opacity=.035;AllowDrop=true;}
 }
 internal sealed class WheelView:PassiveForm {
  readonly WheelPrefs prefs;readonly System.Windows.Forms.Timer anim;float[] state=[];int selected=-1;bool cancelled;int amount,pg,pages;string ext="";
  public IReadOnlyList<string> Options{get;private set;}=[];
- public WheelView(WheelPrefs p){Text="Converter Tools - wheel seed";prefs=p;AllowDrop=true;BackColor=Color.FromArgb(24,27,32);SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer,true);anim=new(){Interval=16};anim.Tick+=(_,_)=>{bool dirty=false;for(int i=0;i<state.Length;i++){var goal=i==selected&&!cancelled?1f:0f;var newVal=state[i]+(goal-state[i])*.28f;if(Math.Abs(newVal-goal)<.015f)newVal=goal;if(Math.Abs(newVal-state[i])>.0001){state[i]=newVal;dirty=true;}}if(dirty)Invalidate();else anim.Stop();};}
+ public WheelView(WheelPrefs p){Text="Flick - wheel seed";prefs=p;AllowDrop=true;BackColor=Color.FromArgb(24,27,32);SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer,true);anim=new(){Interval=16};anim.Tick+=(_,_)=>{bool dirty=false;for(int i=0;i<state.Length;i++){var goal=i==selected&&!cancelled?1f:0f;var newVal=state[i]+(goal-state[i])*.28f;if(Math.Abs(newVal-goal)<.015f)newVal=goal;if(Math.Abs(newVal-state[i])>.0001){state[i]=newVal;dirty=true;}}if(dirty)Invalidate();else anim.Stop();};}
  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);if(Width>0&&Height>0){using var path=new GraphicsPath();path.AddEllipse(0,0,Width,Height);Region=new Region(path);}}
  public void SetOptions(IReadOnlyList<string> options,int files,string input,int page,int total){Options=options;state=new float[options.Count];selected=-1;amount=files;ext=input.ToUpperInvariant();pg=page;pages=total;Invalidate();}
  public int Pick(Point screen){if(Options.Count==0)return -1;var p=PointToClient(screen);float dx=p.X-Width/2f,dy=p.Y-Height/2f;float r=MathF.Sqrt(dx*dx+dy*dy);if(r<Width*.227||r>Width*.50)return -1;double a=Math.Atan2(dy,dx)*180/Math.PI+90+180.0/Options.Count;return ((int)Math.Floor((a+360)%360/(360.0/Options.Count)))%Options.Count;}
@@ -146,23 +146,21 @@ internal sealed class WheelView:PassiveForm {
  protected override void Dispose(bool disposing){if(disposing)anim.Dispose();base.Dispose(disposing);}
 }
 internal sealed class QuickProgress:Form {
- readonly Label title=new(),detail=new(),amount=new();readonly SoftProgress bar=new();readonly SoftButton cancel=new();readonly SoftCard shell=new();bool completed;
+ readonly Label title=new(),detail=new(),amount=new();readonly SoftProgress bar=new();readonly SoftCard shell=new();bool completed;
  public QuickProgress(Action stop,WheelPrefs pref){
   var light=pref.Light;var bg=light?Color.FromArgb(245,246,249):Color.FromArgb(16,17,21);var face=light?Color.White:Color.FromArgb(26,28,34);var edge=light?Color.FromArgb(220,224,231):Color.FromArgb(41,44,54);var ink=light?Color.FromArgb(28,31,40):Color.FromArgb(242,244,247);var sub=light?Color.FromArgb(95,103,120):Color.FromArgb(155,164,181);var accent=Color.FromArgb(pref.Accent);
-  Text=L.T("Flick · конвертация","Flick · conversion");BackColor=bg;ForeColor=ink;Font=Skin.Font(10);FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;StartPosition=FormStartPosition.Manual;ClientSize=new Size(390,143);DoubleBuffered=true;
+  Text=L.T("Flick · конвертация","Flick · conversion");BackColor=bg;ForeColor=ink;Font=Skin.Font(10);FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;StartPosition=FormStartPosition.Manual;ClientSize=new Size(390,104);DoubleBuffered=true;
   var r=Screen.FromPoint(Cursor.Position).WorkingArea;Location=new Point(r.Right-Width-14,r.Bottom-Height-14);
   shell.Dock=DockStyle.Fill;shell.Surface=shell.BackColor=face;shell.Border=edge;shell.Radius=16;Controls.Add(shell);
   title.Font=Skin.Font(12,true);title.ForeColor=accent;title.BackColor=face;title.SetBounds(16,12,275,26);title.AutoEllipsis=true;
   amount.Font=Skin.Font(10,true);amount.ForeColor=ink;amount.BackColor=face;amount.TextAlign=ContentAlignment.MiddleRight;amount.SetBounds(307,12,65,26);amount.Text="0%";
   detail.Font=Skin.Font(9);detail.ForeColor=sub;detail.BackColor=face;detail.AutoEllipsis=true;detail.SetBounds(16,42,356,29);
   bar.BackColor=face;bar.Palette(edge,accent);bar.SetBounds(16,76,356,12);
-  cancel.Text=L.S("Отменить");cancel.Font=Skin.Font(9,true);cancel.BackColor=Skin.Mix(face,accent,.11f);cancel.ForeColor=ink;cancel.FlatAppearance.BorderColor=edge;cancel.FlatAppearance.BorderSize=1;cancel.SetBounds(259,98,113,32);
-  shell.Controls.AddRange([title,detail,amount,bar,cancel]);cancel.Click+=(_,_)=>{if(completed)Close();else stop();};FormClosing+=(_,_)=>{if(!completed)stop();};
+  shell.Controls.AddRange([title,detail,amount,bar]);FormClosing+=(_,_)=>{if(!completed)stop();};
   Shown+=(_,_)=>{if(Environment.OSVersion.Version.Build>=22000){int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);}};
  }
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
  protected override bool ShowWithoutActivation=>true;protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ExStyle|=0x08000000|0x80;return cp;}}
  public void Report(string caption,string desc,int percent){if(IsDisposed)return;title.Text=caption;detail.Text=desc;bar.Value=Math.Clamp(percent,0,100);amount.Text=bar.Value+"%";}
- public void Finish(string desc){completed=true;Report(L.S("Готово"),desc,100);cancel.Text=L.S("Закрыть");}
+ public void Finish(string desc){completed=true;Report(L.S("Готово"),desc,100);}
 }
-

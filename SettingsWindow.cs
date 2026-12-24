@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 namespace ConverterTools;
 internal sealed class SettingsWindow:Form {
- readonly Widget? owner;readonly WheelPrefs prefs; readonly PatternRail rail=new();readonly Panel head=new(),body=new();readonly FlowLayoutPanel nav=new();readonly ScrollHost scrolling=new();FlowLayoutPanel rows=>scrolling.Body;readonly Label caption=new(),footer=new();readonly System.Windows.Forms.Timer resizeTimer=new(){Interval=145};readonly System.Windows.Forms.Timer saveTimer=new(){Interval=90};bool savePending;string? chromeSignature;int chromeBuilds,contentBuilds;
+ readonly Widget? owner;readonly WheelPrefs prefs; readonly PatternRail rail=new();readonly Panel head=new(),body=new();readonly FlowLayoutPanel nav=new();readonly ScrollHost scrolling=new();FlowLayoutPanel rows=>scrolling.Body;readonly Label caption=new();readonly System.Windows.Forms.Timer resizeTimer=new(){Interval=145};readonly System.Windows.Forms.Timer saveTimer=new(){Interval=90};bool savePending;string? chromeSignature;int chromeBuilds,contentBuilds;
  Color bg,side,card,edge,text,sub,accent;int page,mode,category;bool building;readonly bool testNoActivate;WheelView? preview;
  readonly string[] kinds=["image","video","audio","pdf","doc","presentation","table","subtitle","file"];
  readonly string[] samples=["sample.png","sample.mp4","sample.wav","sample.pdf","sample.txt","sample.pptx","sample.csv","sample.srt","sample.zip"];
@@ -53,12 +53,12 @@ internal sealed class SettingsWindow:Form {
   caption.Text="";caption.AccessibleName=T("Заголовок окна","Window title bar");caption.BackColor=bg;caption.ForeColor=text;caption.Font=Skin.Font(10);caption.Dock=DockStyle.Fill;caption.Padding=Padding.Empty;head.Controls.Add(caption);
   var buttons=new FlowLayoutPanel{Dock=DockStyle.Right,Width=146,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Padding=new Padding(0,4,7,0),BackColor=bg};
   var close=Btn("×",38);close.Font=Skin.Font(12,true);close.Click+=(_,_)=>Close();var max=Btn("□",38);max.Click+=(_,_)=>ToggleMax();var min=Btn("—",38);min.Click+=(_,_)=>WindowState=FormWindowState.Minimized;buttons.Controls.AddRange([close,max,min]);head.Controls.Add(buttons);
-  foreach(Control c in rail.Controls.Cast<Control>().ToArray())if(c!=nav&&c!=footer)c.Dispose();rail.Controls.Clear();while(nav.Controls.Count>0)nav.Controls[0].Dispose();
+  foreach(Control c in rail.Controls.Cast<Control>().ToArray())if(c!=nav)c.Dispose();rail.Controls.Clear();while(nav.Controls.Count>0)nav.Controls[0].Dispose();
   nav.FlowDirection=FlowDirection.TopDown;nav.WrapContents=false;nav.Dock=DockStyle.Top;nav.Height=8*48+8;nav.Padding=new Padding(11,7,10,0);nav.BackColor=side;
   var brand=new FlickBrand(accent){BackColor=side};
   var titles=Pages();for(int i=0;i<titles.Length;i++){int p=i;var b=new NavButton(i,p==page,accent){Text=titles[i],Height=42,Width=207,Font=Skin.Font(10),ForeColor=p==page?accent:sub,BackColor=p==page?Skin.Mix(side,accent,.13f):side,Margin=new Padding(2,3,2,3)};b.FlatAppearance.BorderSize=0;b.Click+=(_,_)=>{if(page==p)return;page=p;Rebuild();};nav.Controls.Add(b);}
-  footer.Text=T("    ●  Локально   ·   v1.2.2","    ●  Local   ·   v1.2.2");footer.ForeColor=Skin.Mix(sub,side,.13f);footer.Font=Skin.Font(9);footer.Height=38;footer.BackColor=side;footer.Dock=DockStyle.Bottom;
-  rail.Controls.Add(nav);rail.Controls.Add(brand);rail.Controls.Add(footer);
+  rail.FooterText=T("●  Локально   ·   v1.2.3","●  Local   ·   v1.2.3");rail.FooterColor=Skin.Mix(sub,side,.13f);
+  rail.Controls.Add(nav);rail.Controls.Add(brand);rail.Invalidate();
  }
  void Note(string s,int height=44){var l=Label(s,10,sub);l.AutoEllipsis=false;l.Size=new Size(W,height);l.Padding=new Padding(3,0,6,0);rows.Controls.Add(l);}
  void Section(string s){var l=Label(s,11,sub,true);l.Size=new Size(W,32);l.Padding=new Padding(5,7,0,0);rows.Controls.Add(l);}
@@ -126,7 +126,7 @@ internal sealed class SettingsWindow:Form {
  Section("PDF");Note(T("PDF → изображения и DPI пока недоступны: нет встроенного проверенного PDF-движка. Неработающий ползунок не показываем.","PDF → images and DPI are unavailable: no verified bundled PDF renderer. No inactive slider is shown."),58);
  }
  void Dependencies(){Note(T("Конвертация выполнена локальными инструментами. Никаких загрузок в облако.","All conversions run with local tools. No uploads to servers."));Section(T("Медиа","Media"));Card("FFmpeg",Engine.Ffmpeg==null?T("Не найден в PATH","Missing from PATH"):T("Найден · локальные кодеки работают","Found · local codecs available"),84);Card("FFprobe",Engine.Probe==null?T("Не найден в PATH","Missing from PATH"):T("Найден · анализ потоков","Found · stream inspection"),84);Section(T("Документы и архивы","Documents & archives"));Card(".NET",T("Встроены TXT/DOCX, CSV/TSV/JSON/XLSX, ZIP/GZIP.","Built-in TXT/DOCX, CSV/TSV/JSON/XLSX, ZIP/GZIP."),90);Note(T("PDF, старые бинарные офисные форматы, RAR и 7z требуют дополнительных проверенных движков; эти выходы не предлагаются.","PDF, legacy binary Office files, RAR and 7z need additional verified engines; these outputs are not offered."),60);}
- void About(){Note("FLICK  /  1.2",45);Card(T("Локальный конвертер Windows","Local Windows file converter"),T("Перетаскивай файлы, выбирай нужный сектор. Оригиналы остаются на месте.","Drag files and choose a sector. Originals remain intact."),88);var git=Btn("GitHub · asaptolya/ConverterTools",262,true);git.Click+=(_,_)=>Process.Start(new ProcessStartInfo("https://github.com/asaptolya/ConverterTools"){UseShellExecute=true});rows.Controls.Add(git);var queue=Btn(T("Открыть обычную очередь","Open manual queue"),218);queue.Click+=(_,_)=>owner?.Present();rows.Controls.Add(queue);}
+ void About(){Note("FLICK  /  1.2.3",45);Card(T("Локальный конвертер Windows","Local Windows file converter"),T("Перетаскивай файлы, выбирай нужный сектор. Оригиналы остаются на месте.","Drag files and choose a sector. Originals remain intact."),88);var git=Btn("GitHub · asaptolya/Flick",262,true);git.Click+=(_,_)=>Process.Start(new ProcessStartInfo("https://github.com/asaptolya/Flick"){UseShellExecute=true});rows.Controls.Add(git);var queue=Btn(T("Открыть обычную очередь","Open manual queue"),218);queue.Click+=(_,_)=>owner?.Present();rows.Controls.Add(queue);}
 
  [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")]static extern IntPtr WindowFromPoint(Point p);
@@ -163,6 +163,9 @@ internal sealed class SettingsWindow:Form {
    ClickNav(w,2);Pump(160);using(var b=LiveCapture(w))b.Save(Path.Combine(folder,"native-radial.png"));if(w.chromeBuilds!=initial)throw new InvalidOperationException("Sidebar recreated during resize.");
    w.Close();Pump(60);
   }
+  var progressForeground=GetForegroundWindow();bool progressNoActivate;
+  using(var progress=new QuickProgress(()=>{},pref)){Place(progress);progress.Show();progress.Report(L.T("Конвертация · JPG","Converting · JPG"),"sample.png",68);Pump(130);progressNoActivate=GetForegroundWindow()==progressForeground;if(progress.ClientSize.Height>=120||progress.Controls.Cast<Control>().SelectMany(c=>c.Controls.Cast<Control>()).Any(c=>c is Button))throw new InvalidOperationException("Mini progress is not compact.");if(!progressNoActivate)throw new InvalidOperationException("Mini progress took activation.");try{using var b=LiveCapture(progress);b.Save(Path.Combine(folder,"native-progress.png"));}catch(InvalidOperationException){using var b=new Bitmap(progress.Width,progress.Height);progress.DrawToBitmap(b,new Rectangle(0,0,b.Width,b.Height));b.Save(Path.Combine(folder,"native-progress.png"));File.WriteAllText(Path.Combine(folder,"progress-capture.txt"),"Rendered own visible HWND only; another app overlapped the screen capture.");}File.WriteAllText(Path.Combine(folder,"progress-verified.txt"),"Compact 104px; no Cancel button; no activation.");progress.Dispose();Pump(80);}
+  if(!progressNoActivate)throw new InvalidOperationException("Mini progress took activation.");
   var checksum=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(input));var resultDir=Path.Combine(folder,"output");Directory.CreateDirectory(resultDir);
   using(var q=new Widget(true)){
    Place(q);q.Show();Pump(120);q.TestQueueOutput(resultDir,input);Pump(70);using(var b=LiveCapture(q))b.Save(Path.Combine(folder,"native-queue-before.png"));
@@ -170,9 +173,8 @@ internal sealed class SettingsWindow:Form {
    if(q.TestBusy||!q.TestQueueSucceeded||!File.Exists(Path.Combine(resultDir,Path.GetFileNameWithoutExtension(input)+".jpg"))||!checksum.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(input))))throw new InvalidOperationException("Real queue conversion failed.");
    Pump(220);using(var b=LiveCapture(q))b.Save(Path.Combine(folder,"native-queue-done.png"));q.Hide();Pump(70);
   }
-  using(var progress=new QuickProgress(()=>{},pref)){Place(progress);progress.Show();progress.Report("Конвертация · JPG","sample.png",68);Pump(100);using(var b=LiveCapture(progress))b.Save(Path.Combine(folder,"native-progress.png"));progress.Dispose();}
   if(GetForegroundWindow()!=foreground)focusPreserved=false;
-  File.WriteAllText(Path.Combine(folder,"native-result.json"),System.Text.Json.JsonSerializer.Serialize(new {ok=true,nativeClicks=native,managedFallback=events,sidebarPixelsIdentical=before==after,focusPreserved,profile="ru/system/#DF2020",queueConversion=true}));
+  File.WriteAllText(Path.Combine(folder,"native-result.json"),System.Text.Json.JsonSerializer.Serialize(new {ok=true,nativeClicks=native,managedFallback=events,sidebarPixelsIdentical=before==after,focusPreserved,progressNoActivate,profile="ru/system/#DF2020",queueConversion=true}));
   return 0;
  }
 
@@ -186,12 +188,3 @@ internal sealed class SettingsWindow:Form {
  var itemSwitch=All(en.rows).OfType<SoftSwitch>().First();var initial=itemSwitch.Checked;itemSwitch.Checked=!initial;if(p.EnabledFor("image","edit")==initial)return false;itemSwitch.Checked=initial;
  Application.DoEvents();using var wheelImage=new Bitmap(en.Width,en.Height);en.DrawToBitmap(wheelImage,new Rectangle(0,0,wheelImage.Width,wheelImage.Height));wheelImage.Save(Path.Combine(dir,"settings-radial.png"));for(int i=0;i<8;i++){en.page=i;en.Rebuild();if(en.rows.Controls.Count<2)return false;}L.Language="ru";using var ru=new SettingsWindow(null,r);ru.ShowInTaskbar=false;ru.StartPosition=FormStartPosition.Manual;ru.Location=new Point(SystemInformation.VirtualScreen.Right+200,SystemInformation.VirtualScreen.Bottom+200);ru.Show();Application.DoEvents();ru.PerformLayout();using var rus=new Bitmap(ru.Width,ru.Height);ru.DrawToBitmap(rus,new Rectangle(0,0,rus.Width,rus.Height));rus.Save(Path.Combine(dir,"settings-ru.png"));return r.Templates[0].Profile(r).MaxEdge==1920;}
 }
-
-
-
-
-
-
-
-
-

@@ -1,14 +1,14 @@
-# Flick 1.2.2
+# Flick 1.2.3
 
 ![Flick settings](settings-preview.png)
 
-Flick (formerly Converter Tools) is a small, local Windows file converter and media editor. It is designed around a radial menu in Explorer: drag a file, hold a modifier, choose an action, and release. Originals stay intact. No account, upload, cloud service or monthly fee is required.
+Flick is a small, local Windows file converter and media editor. It is designed around a radial menu in Explorer: drag a file, hold a modifier, choose an action, and release. Originals stay intact. No account, upload, cloud service or monthly fee is required.
 
 [Русская инструкция](README.ru.md)
 
 ## Getting started
 
-- Download/build the Windows application and keep its `app` files together. Run **Flick.exe**. The primary window is Settings; a single left click on Flick's tray icon also opens Settings. Right-click the tray icon for the secondary manual queue or Quit.
+- Download/build the Windows application and keep its `app` files together. Run **Flick.exe**. The primary window is Settings; a single left click on Flick's tray icon also opens Settings. Right-click the tray icon for the secondary manual queue or Quit. A running quick conversion can be cancelled from the tray; its compact progress window is display-only.
 - **Drag + Shift**: select an output format or Edit. **Drag + Ctrl**: apply a template or compression tool. **Drag + Alt**: copy paths or reveal files. Hold the modifier until releasing the mouse. Release in the center, release the modifier first, or press Esc to cancel.
 - The wheel filters options for selected files. Hover over **MORE** for 750 ms to switch pages, then move to the desired sector.
 - **Ctrl+Shift+F8** opens the manual queue using the active Explorer selection. Drag files directly into that queue or add them via a file picker. Enable **Convert with Flick…** from Settings; on Windows 11 the entry may appear beneath **Show more options**.

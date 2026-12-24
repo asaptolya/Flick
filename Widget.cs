@@ -12,7 +12,7 @@ internal sealed class Widget:Form {
  internal bool HotRegistered=>hot;
  internal void SetHot(bool enabled){if(hot==enabled)return;if(enabled){if(!Desktop.Key(Handle,true))throw new InvalidOperationException(L.T("Сочетание уже занято другой программой.","Shortcut is already in use."));hot=true;}else{Desktop.Key(Handle,false);hot=false;}HotPref(hot);}
  internal void OpenSettings(){if(settingsWindow==null||settingsWindow.IsDisposed){settingsWindow=new SettingsWindow(this,wheelPrefs);settingsWindow.FormClosed+=(_,_)=>settingsWindow=null;settingsWindow.Show();}else settingsWindow.Show();settingsWindow.WindowState=settingsWindow.WindowState==FormWindowState.Minimized?FormWindowState.Normal:settingsWindow.WindowState;settingsWindow.Activate();}
- internal void PreferencesChanged(bool restartWatchers=false){L.Language=wheelPrefs.Language;L.TranslateTree(this);if(tray?.ContextMenuStrip is ContextMenuStrip menu){menu.Items[0].Text=L.S("Настройки");menu.Items[1].Text=L.S("Очередь");menu.Items[3].Text=L.S("Выход");}Desktop.RefreshMenuLanguage();int selected=quality.SelectedIndex;quality.ReplaceItems([L.S("Компактное"),L.S("Сбалансированное"),L.S("Высокое")],Math.Max(0,selected));ApplyQueuePalette();for(int i=0;i<list.Items.Count;i++)list.Items[i].SubItems[1].Text=L.S(list.Items[i].SubItems[1].Text);if(running==null&&!quickActive)RefreshFormats();if(restartWatchers)watchers?.Reload();}
+ internal void PreferencesChanged(bool restartWatchers=false){L.Language=wheelPrefs.Language;L.TranslateTree(this);if(tray?.ContextMenuStrip is ContextMenuStrip menu){menu.Items[0].Text=L.S("Настройки");menu.Items[1].Text=L.S("Очередь");menu.Items[2].Text=L.T("Отменить конвертацию","Cancel conversion");menu.Items[4].Text=L.S("Выход");}Desktop.RefreshMenuLanguage();int selected=quality.SelectedIndex;quality.ReplaceItems([L.S("Компактное"),L.S("Сбалансированное"),L.S("Высокое")],Math.Max(0,selected));ApplyQueuePalette();for(int i=0;i<list.Items.Count;i++)list.Items[i].SubItems[1].Text=L.S(list.Items[i].SubItems[1].Text);if(running==null&&!quickActive)RefreshFormats();if(restartWatchers)watchers?.Reload();}
  internal void DispatchWheel(string[] files,string action,WheelPrefs pref){
    if(action=="edit"){if(files.Length==1&&MediaEditor.CanEdit(files[0]))MediaEditor.Open(files[0],pref);return;}
    if(action=="copy-path"){try{Clipboard.SetText(string.Join(Environment.NewLine,files));Notify(L.T("Пути скопированы.","Paths copied."));}catch(Exception e){Notify(e.Message,true);}return;}
@@ -57,7 +57,7 @@ internal sealed class Widget:Form {
     go=Btn(L.S("Конвертировать"),160,true);go.Dock=DockStyle.Fill;go.Click+=async(_,_)=>{if(running!=null)running.Cancel();else await StartBatch();};frame.Controls.Add(go,0,6);
     SetLab(status,9,muted,false);status.Text=L.S("Перетаскивание + Shift — круглое меню. Оригиналы сохраняются.");status.Dock=DockStyle.Fill;status.AutoEllipsis=true;frame.Controls.Add(status,0,7);progress.Dock=DockStyle.Fill;progress.Palette(edge,mint);progress.Margin=new Padding(0,1,0,3);frame.Controls.Add(progress,0,8);frame.Controls.Add(Lab(L.S("ЛОКАЛЬНО  /  БЕЗ ЗАГРУЗКИ В ОБЛАКО"),8,muted,true),0,9);
     AllowDrop=true;DragEnter+=(_,e)=>{if(running==null&&e.Data?.GetDataPresent(DataFormats.FileDrop)==true)e.Effect=DragDropEffects.Copy;};DragDrop+=(_,e)=>{if(e.Data?.GetData(DataFormats.FileDrop) is string[] paths)AddFiles(paths);};
-    if(!test){var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=card,ForeColor=ink};menu.Items.Add(L.S("Настройки"),null,(_,_)=>OpenSettings());menu.Items.Add(L.S("Очередь"),null,(_,_)=>Present());menu.Items.Add(new ToolStripSeparator());menu.Items.Add(L.S("Выход"),null,(_,_)=>ExitApp());tray=new NotifyIcon{Icon=Icon??SystemIcons.Application,Text="Flick",Visible=true,ContextMenuStrip=menu};tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)OpenSettings();};gesture=new Gesture(this,wheelPrefs);watchers=new WatchHub(this,wheelPrefs);}
+    if(!test){var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=card,ForeColor=ink};menu.Items.Add(L.S("Настройки"),null,(_,_)=>OpenSettings());menu.Items.Add(L.S("Очередь"),null,(_,_)=>Present());var cancelQuick=new ToolStripMenuItem(L.T("Отменить конвертацию","Cancel conversion")){Available=false};cancelQuick.Click+=(_,_)=>quickCts?.Cancel();menu.Items.Add(cancelQuick);menu.Opening+=(_,_)=>{cancelQuick.Available=quickActive;cancelQuick.Enabled=quickCts!=null&&!quickCts.IsCancellationRequested;};menu.Items.Add(new ToolStripSeparator());menu.Items.Add(L.S("Выход"),null,(_,_)=>ExitApp());tray=new NotifyIcon{Icon=Icon??SystemIcons.Application,Text="Flick",Visible=true,ContextMenuStrip=menu};tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)OpenSettings();};gesture=new Gesture(this,wheelPrefs);watchers=new WatchHub(this,wheelPrefs);}
     ApplyQueuePalette();go.Enabled=false;Shown+=(_,_)=>Round();Resize+=(_,_)=>Round();FormClosing+=(_,e)=>{if(!exiting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
  }
  protected override bool ShowWithoutActivation=>dry;protected override CreateParams CreateParams{get{var cp=base.CreateParams;if(dry)cp.ExStyle|=0x08000000|0x80;return cp;}}
@@ -113,11 +113,3 @@ internal sealed class Widget:Form {
  void ExitApp(){if((running!=null||quickActive)&&MessageBox.Show(this,L.S("Отменить текущую конвертацию и выйти?"),"Flick",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;exiting=true;if(quickActive){quickCts?.Cancel();return;}if(running!=null){running.Cancel();return;}Close();Application.ExitThread();}
  protected override void Dispose(bool disposing){if(disposing){gesture?.Dispose();watchers?.Dispose();settingsWindow?.Dispose();quickCts?.Cancel();if(tray!=null){tray.Visible=false;tray.Dispose();}running?.Cancel();}base.Dispose(disposing);}
 }
-
-
-
-
-
-
-
-

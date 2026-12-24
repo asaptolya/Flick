@@ -1,5 +1,10 @@
 # Changes / Изменения
 
+## 1.2.3 - Seamless sidebar and compact progress
+- Smooth upward fade and footer painted on the same opaque sidebar surface.
+- Compact display-only progress; cancel rapid conversions from the tray or manual queue as appropriate.
+- Repository branding and links updated to Flick.
+
 ## 1.2.2 — Native redraw fix and conversion UI
 - Fix native repaint strips and coloured corner artifacts: complete opaque buffered surfaces, no transparent parent backgrounds.
 - Keep the sidebar and logo controls alive while navigating; refresh only the page content.

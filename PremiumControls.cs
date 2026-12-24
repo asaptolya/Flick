@@ -76,18 +76,39 @@ internal sealed class FlickBrand:Control {
 }
 internal sealed class PatternRail:Panel {
  public Color Accent{get;set;}
- public PatternRail(){DoubleBuffered=true;SetStyle(ControlStyles.ResizeRedraw|ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer,true);}
+ public string FooterText{get;set;}="";
+ public Color FooterColor{get;set;}=Color.Gray;
+ public PatternRail(){DoubleBuffered=true;SetStyle(ControlStyles.ResizeRedraw|ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque|ControlStyles.OptimizedDoubleBuffer,true);}
  public void DrawPattern(Graphics g,Rectangle bounds){
-  g.SmoothingMode=SmoothingMode.AntiAlias;var baseC=BackColor;var a=Accent;int width=bounds.Width,height=bounds.Height;
-  var rect=new Rectangle(0,Math.Max(0,height-260),width,260);
-  using(var brush=new LinearGradientBrush(rect,Color.FromArgb(0,a),Color.FromArgb(18,a),LinearGradientMode.Vertical))g.FillRectangle(brush,rect);
-  // Abstract conversion paths: staggered curves, a few nodes and arrowheads; deliberately low contrast.
-  using var subtle=new Pen(Skin.Mix(baseC,a,.13f),1.1f);using var line=new Pen(Skin.Mix(baseC,a,.20f),1.2f);using var node=new SolidBrush(Skin.Mix(baseC,a,.23f));
-  line.StartCap=line.EndCap=LineCap.Round;float anchorY=height-80;
-  for(int i=0;i<5;i++){float step=i*21;using var path=new GraphicsPath();path.AddBezier(-30,anchorY+step,40,anchorY-145+step,120,anchorY+55+step,width+25,anchorY-90+step);g.DrawPath(i==1||i==3?line:subtle,path);}
-  for(int i=0;i<4;i++){float x=23+i*61,y=anchorY-80+(i%2)*32;g.FillEllipse(node,x-2,y-2,4,4);g.DrawEllipse(subtle,x-7,y-7,14,14);g.DrawLines(line,[new PointF(x+12,y-4),new PointF(x+16,y),new PointF(x+12,y+4)]);}
-  using var dots=new SolidBrush(Skin.Mix(baseC,a,.07f));for(int y=height-250;y<height-25;y+=17)for(int x=10;x<width;x+=17)g.FillEllipse(dots,x,y,1.7f,1.7f);
+  var baseC=BackColor;var a=Accent;int width=bounds.Width,height=bounds.Height;
+  // Paint the artwork and footer into one opaque frame; navigation retains its own opaque surface.
+  int top=Math.Max(Math.Max(0,height-285),Controls.Cast<Control>().Where(c=>c.Dock==DockStyle.Top).Select(c=>c.Bottom).DefaultIfEmpty(0).Max());
+  int span=height-top;
+  if(width>1&&span>2){
+   var rect=new Rectangle(0,top,width,span);var state=g.Save();g.SetClip(rect);
+   using(var brush=new LinearGradientBrush(rect,baseC,Skin.Mix(baseC,a,.075f),LinearGradientMode.Vertical)){
+    brush.InterpolationColors=new ColorBlend{Positions=[0f,.19f,.46f,.75f,1f],Colors=[baseC,Skin.Mix(baseC,a,.008f),Skin.Mix(baseC,a,.035f),Skin.Mix(baseC,a,.068f),Skin.Mix(baseC,a,.075f)]};
+    g.FillRectangle(brush,rect);
+   }
+   // The brush's opacity fades smoothly upward and eases just beneath the footer text.
+   LinearGradientBrush Fade(int strength){
+    var b=new LinearGradientBrush(rect,Color.FromArgb(0,a),Color.FromArgb(strength/3,a),LinearGradientMode.Vertical);
+    b.InterpolationColors=new ColorBlend{Positions=[0f,.16f,.40f,.70f,.91f,1f],Colors=[Color.FromArgb(0,a),Color.FromArgb(strength/9,a),Color.FromArgb(strength*2/3,a),Color.FromArgb(strength,a),Color.FromArgb(strength*2/3,a),Color.FromArgb(strength/3,a)]};
+    return b;
+   }
+   using var low=Fade(38);using var high=Fade(55);using var nodes=Fade(65);using var points=Fade(18);
+   using var subtle=new Pen(low,1.1f);using var line=new Pen(high,1.2f);line.StartCap=line.EndCap=LineCap.Round;
+   float s=Math.Min(1,span/216f),anchorY=height-80*s;
+   for(int i=0;i<5;i++){float step=i*21*s;using var path=new GraphicsPath();path.AddBezier(-30,anchorY+step,40,anchorY-145*s+step,120,anchorY+55*s+step,width+25,anchorY-90*s+step);g.DrawPath(i==1||i==3?line:subtle,path);}
+   if(span>=100){
+    for(int i=0;i<4;i++){float x=23+i*(width-53)/3f,y=anchorY-80*s+(i%2)*32*s;g.FillEllipse(nodes,x-2,y-2,4,4);g.DrawEllipse(subtle,x-7,y-7,14,14);g.DrawLines(line,[new PointF(x+12,y-4),new PointF(x+16,y),new PointF(x+12,y+4)]);}
+    for(int y=top+8;y<height-24;y+=17)for(int x=10;x<width;x+=17)g.FillEllipse(points,x,y,1.7f,1.7f);
+   }
+   g.Restore(state);
+  }
+  using var font=Skin.Font(9);Skin.Text(g,FooterText,font,new RectangleF(15,Math.Max(0,height-38),Math.Max(1,width-30),38),FooterColor);
  }
+ protected override void OnLayout(LayoutEventArgs e){base.OnLayout(e);Invalidate();}
  protected override void OnPaintBackground(PaintEventArgs e){} protected override void OnPaint(PaintEventArgs e)=>Skin.Frame(this,e,BackColor,g=>DrawPattern(g,ClientRectangle));
 }
 internal sealed class SoftSwitch:Control {
@@ -135,8 +156,3 @@ internal sealed class ScrollHost:Panel {
   protected override void OnMouseCaptureChanged(EventArgs e){drag=false;Invalidate();}
  }
 }
-
-
-
-
-
