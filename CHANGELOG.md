@@ -1,5 +1,11 @@
 # Changes / Изменения
 
+## 1.2.1 — Refined interface
+- Soft graphite/red design, rounded cards, controls, switches, dropdowns and scrollbars.
+- One geometric FLICK wordmark, line icons and subtle accent-aware artwork in the sidebar.
+- Segoe UI Variable typography; Bahnschrift branding; light/system themes retained.
+- Responsive settings layout and debounced live preferences. All existing conversions, editor, radial gestures and user settings remain compatible.
+
 ## 1.2.0 — Flick
 - New name, red-and-white F icon and graphite/red default theme.
 - Settings-first app and tray; English/Russian/system language.
@@ -17,4 +23,5 @@
 ## 1.0.0
 - Local images/audio/video/documents/tables and ZIP/GZIP conversions.
 - Batch processing, tray, Explorer context menu and opt-in startup.
+
 

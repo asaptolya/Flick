@@ -1,4 +1,4 @@
-# Flick 1.2
+# Flick 1.2.1
 
 ![Flick settings](settings-preview.png)
 
@@ -65,4 +65,5 @@ Tests generate tiny synthetic solid-colour pictures, silence and test patterns; 
 CLI: `Flick.exe --convert <format> <file> <existing_output_folder> <new_report.json>`. Return codes 0 success, 2 conversion failure, 3 report creation failure, 64 invalid syntax.
 
 Before moving or uninstalling Flick, turn off context integration and login launch in Settings, then Quit from the tray. Re-enable any desired options after relocation. The app uses the same per-user registry keys and configuration directory as Converter Tools 1.1, so settings and single-instance behavior migrate instead of duplicating applications.
+
 
