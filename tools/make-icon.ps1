@@ -16,7 +16,7 @@ foreach($n in 16,24,32,48,64,128,256){
  $mem=New-Object IO.MemoryStream;$b.Save($mem,[Drawing.Imaging.ImageFormat]::Png)
  $tiles+=,[pscustomobject]@{n=$n;data=$mem.ToArray()};$g.Dispose();$b.Dispose();$mem.Dispose();$accent.Dispose();$brush.Dispose();$path.Dispose()
 }
-$dest=Join-Path $PSScriptRoot 'ConverterTools.ico'
+$dest=Join-Path (Split-Path -Parent $PSScriptRoot) 'src\Flick\Flick.ico'
 $stream=[IO.File]::Create($dest);$wr=New-Object IO.BinaryWriter($stream)
 try{$wr.Write([uint16]0);$wr.Write([uint16]1);$wr.Write([uint16]$tiles.Count);$pos=6+16*$tiles.Count
  foreach($t in $tiles){$wh=if($t.n -eq 256){0}else{$t.n};$wr.Write([byte]$wh);$wr.Write([byte]$wh);$wr.Write([byte]0);$wr.Write([byte]0);$wr.Write([uint16]1);$wr.Write([uint16]32);$wr.Write([uint32]$t.data.Length);$wr.Write([uint32]$pos);$pos+=$t.data.Length}

@@ -1,12 +1,14 @@
 # Flick 1.2.3
 
-![Flick settings](settings-preview.png)
+![Flick settings](assets/screenshots/settings-preview.png)
 
 Flick is a small, local Windows file converter and media editor. It is designed around a radial menu in Explorer: drag a file, hold a modifier, choose an action, and release. Originals stay intact. No account, upload, cloud service or monthly fee is required.
 
-[Русская инструкция](README.ru.md)
+[Русская инструкция](docs/README.ru.md)
 
 ## Getting started
+
+[Download the latest Windows release](https://github.com/asaptolya/Flick/releases/latest)
 
 - Download/build the Windows application and keep its `app` files together. Run **Flick.exe**. The primary window is Settings; a single left click on Flick's tray icon also opens Settings. Right-click the tray icon for the secondary manual queue or Quit. A running quick conversion can be cancelled from the tray; its compact progress window is display-only.
 - **Drag + Shift**: select an output format or Edit. **Drag + Ctrl**: apply a template or compression tool. **Drag + Alt**: copy paths or reveal files. Hold the modifier until releasing the mouse. Release in the center, release the modifier first, or press Esc to cancel.
@@ -15,7 +17,7 @@ Flick is a small, local Windows file converter and media editor. It is designed 
 - Settings are saved immediately. The default language is English; Russian and system language are available. Choose dark graphite (red accent by default), light or system theme, wheel size, output location, progress window and optional launch at login. Existing preferences are retained when upgrading; legacy default mint becomes red.
 - Explorer gestures are scoped to actual local file drag-and-drop. The app returns a no-action drop effect, and independently writes new outputs. It never substitutes file renaming for conversion and does not overwrite originals or existing results.
 
-![Radial menu settings](settings-radial-preview.png)
+![Radial menu settings](assets/screenshots/settings-radial-preview.png)
 
 ## Settings
 
@@ -51,13 +53,21 @@ Input aliases include JPEG/JPE, TIF, APNG, AVIF, HEIC/HEIF, ICO, PPM/PGM/PBM, DD
 
 **Archives.** ZIP/GZIP package each input separately. GZIP extraction creates a new file and is limited to 2 GiB. No general archive extraction or password handling. Original and existing filenames are never overwritten: duplicate names receive a free numbered suffix.
 
+## Repository structure
+
+- [src/Flick/](src/Flick/) — Windows app source, project and icon.
+- [tests/](tests/) — automated conversion, settings and feature verification.
+- [assets/screenshots/](assets/screenshots/) — app previews.
+- [docs/](docs/) — [Russian documentation](docs/README.ru.md) and [changelog](docs/CHANGELOG.md).
+- [tools/](tools/) — helper script to regenerate the app icon.
+
 ## Requirements, build and verification
 
 Windows + .NET 8 Desktop Runtime x64; media features require `ffmpeg.exe` and `ffprobe.exe` locally on PATH. FFmpeg is not bundled. No administrator account is required. Build using .NET SDK 8.0.424 (or compatible patch), with the included NuGet config:
 
 ```powershell
-dotnet build .\ConverterTools.csproj -c Release -o .\app --configfile .\NuGet.Config
-.\verify.ps1 -AppFolder app
+dotnet build .\src\Flick\Flick.csproj -c Release -o .\app --configfile .\NuGet.Config
+.\tests\verify.ps1 -AppFolder app
 ```
 
 Tests generate tiny synthetic solid-colour pictures, silence and test patterns; check format conversion, source hashes, collisions, error cases, cancellation, settings persistence and wheel geometry. The optional feature test verifies actual template dimensions, Edit/format choices and watched-folder new-only behaviour. No personal files or online media are needed.
@@ -65,6 +75,3 @@ Tests generate tiny synthetic solid-colour pictures, silence and test patterns; 
 CLI: `Flick.exe --convert <format> <file> <existing_output_folder> <new_report.json>`. Return codes 0 success, 2 conversion failure, 3 report creation failure, 64 invalid syntax.
 
 Before moving or uninstalling Flick, turn off context integration and login launch in Settings, then Quit from the tray. Re-enable any desired options after relocation. The app uses the same per-user registry keys and configuration directory as Converter Tools 1.1, so settings and single-instance behavior migrate instead of duplicating applications.
-
-
-

@@ -1,16 +1,30 @@
-# Local fixtures, old releases, user files and build products never enter the repo.
-*
-!.gitignore
-!ConverterTools.csproj
-!global.json
-!NuGet.Config
-!*.cs
-!ConverterTools.ico
-!make-icon.ps1
-!verify.ps1
-!README.md
-!README.ru.md
-!CHANGELOG.md
-!wheel-preview.png
-!settings-preview.png
-!settings-radial-preview.png
+# Only source, documentation and deliberate artwork are tracked.
+# Previous releases, local fixtures, user data and build outputs remain excluded.
+/*
+!/.gitignore
+!/README.md
+!/global.json
+!/NuGet.Config
+!/src/
+/src/*
+!/src/Flick/
+/src/Flick/*
+!/src/Flick/*.cs
+!/src/Flick/Flick.csproj
+!/src/Flick/Flick.ico
+!/tests/
+/tests/*
+!/tests/FeatureTests.cs
+!/tests/verify.ps1
+!/tools/
+/tools/*
+!/tools/make-icon.ps1
+!/assets/
+/assets/*
+!/assets/screenshots/
+/assets/screenshots/*
+!/assets/screenshots/*.png
+!/docs/
+/docs/*
+!/docs/README.ru.md
+!/docs/CHANGELOG.md

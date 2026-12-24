@@ -1,7 +1,8 @@
 param([string]$AppFolder="app")
 $ErrorActionPreference='Stop'
-Set-Location $PSScriptRoot
-$exe=(Resolve-Path (Join-Path $AppFolder "Flick.exe")).Path
+$repoRoot=Split-Path -Parent $PSScriptRoot
+$appPath=if([IO.Path]::IsPathRooted($AppFolder)){$AppFolder}else{Join-Path $repoRoot $AppFolder}
+$exe=(Resolve-Path -LiteralPath (Join-Path $appPath "Flick.exe")).Path
 $dir=Join-Path $env:TEMP ("ConverterTools-QA-"+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $dir | Out-Null
 $i=0; $pass=New-Object Collections.Generic.List[string]
