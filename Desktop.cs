@@ -53,6 +53,7 @@ internal static class Program {
     if(a.Length==3&&a[0]=="--cancel-test"){using var cancel=new CancellationTokenSource();cancel.CancelAfter(15);try{Engine.ConvertFile(a[1],"mp4",a[2],1,cancel.Token).GetAwaiter().GetResult();return 2;}catch(OperationCanceledException){return 0;}catch{return 3;}}
     ApplicationConfiguration.Initialize();
     if(a.Length==3&&a[0]=="--feature-test"){try{return FeatureTests.Run(a[1],a[2]).GetAwaiter().GetResult()?0:2;}catch(Exception e){File.WriteAllText(Path.Combine(a[2],"failure.txt"),e.ToString());return 4;}}
+    if(a.Length==3&&a[0]=="--native-stress"){try{return SettingsWindow.NativeStress(a[1],a[2]);}catch(Exception e){File.WriteAllText(Path.Combine(a[1],"native-failure.txt"),e.ToString());return 5;}}
     if(a.Length==2&&a[0]=="--settings-test"){try{return SettingsWindow.SelfTest(a[1])?0:2;}catch(Exception e){File.WriteAllText(Path.Combine(a[1],"failure.txt"),e.ToString());return 4;}}
     if(a.Length==3&&a[0]=="--wheel-test"){try{return Gesture.HeadlessTest(a[1],a[2])?0:2;}catch{return 4;}}
     if(a.Length>0&&a[0]=="--ui-test"){try{using var f=new Widget(true);f.CreateControl();f.PerformLayout();return f.UiCheck()?0:2;}catch{return 4;}}
@@ -69,6 +70,7 @@ internal static class Program {
   try{using var r=new FileStream(report,FileMode.CreateNew,FileAccess.Write,FileShare.Read);using var w=new StreamWriter(r,new UTF8Encoding(false));try{var output=await Engine.ConvertFile(input,fmt,dir,1,CancellationToken.None);await w.WriteAsync(JsonSerializer.Serialize(new{ok=true,output}));return 0;}catch(Exception e){await w.WriteAsync(JsonSerializer.Serialize(new{ok=false,error=e.Message}));return 2;}}catch{return 3;}
  }
 }
+
 
 
 

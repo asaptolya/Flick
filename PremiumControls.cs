@@ -6,6 +6,12 @@ internal static class Skin {
   string family=display?"Segoe UI Variable Display":"Segoe UI Variable Text";using(var f=new Font(family,size)){if(!f.Name.StartsWith("Segoe UI Variable",StringComparison.Ordinal))family="Segoe UI";}
   return new Font(family,size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Point);
  }
+ public static Color Opaque(Control control,Color fallback){for(Control? c=control;c!=null;c=c.Parent)if(c.BackColor.A==255)return c.BackColor;return Color.FromArgb(fallback.R,fallback.G,fallback.B);}
+ public static Color ParentSurface(Control c,Color fallback)=>c.Parent==null?Color.FromArgb(fallback.R,fallback.G,fallback.B):Opaque(c.Parent,fallback);
+ public static void Frame(Control c,PaintEventArgs e,Color clear,Action<Graphics> draw){
+  if(c.Width<=0||c.Height<=0)return;using var frame=new Bitmap(c.Width,c.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);using(var g=Graphics.FromImage(frame)){g.Clear(Color.FromArgb(clear.R,clear.G,clear.B));g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.HighQuality;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;draw(g);}e.Graphics.DrawImageUnscaled(frame,0,0);
+ }
+ public static void Text(Graphics g,string value,Font font,RectangleF box,Color c,bool center=false){using var b=new SolidBrush(c);using var fmt=new StringFormat{Alignment=center?StringAlignment.Center:StringAlignment.Near,LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap};g.DrawString(value,font,b,box,fmt);}
  public static Color Mix(Color a,Color b,float t)=>Color.FromArgb((int)(a.R+(b.R-a.R)*t),(int)(a.G+(b.G-a.G)*t),(int)(a.B+(b.B-a.B)*t));
  public static GraphicsPath Shape(RectangleF r,float radius){var path=new GraphicsPath();float d=Math.Min(Math.Min(radius*2,r.Width),r.Height);if(d<=1){path.AddRectangle(r);return path;}path.AddArc(r.X,r.Y,d,d,180,90);path.AddArc(r.Right-d,r.Top,d,d,270,90);path.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);path.AddArc(r.Left,r.Bottom-d,d,d,90,90);path.CloseFigure();return path;}
  public static void Fill(Graphics g,RectangleF r,float radius,Color c){if(r.Width<=0||r.Height<=0)return;using var path=Shape(r,radius);using var b=new SolidBrush(c);g.FillPath(b,path);}
@@ -20,22 +26,22 @@ internal class SoftCard:Panel {
  public Color Surface{get;set;}=Color.FromArgb(25,28,33);
  public Color Border{get;set;}=Color.FromArgb(41,45,54);
  public int Radius{get;set;}=14;
- public SoftCard(){DoubleBuffered=true;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);}
- protected override void OnPaintBackground(PaintEventArgs e){var g=e.Graphics;g.Clear(Parent?.BackColor??BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;Skin.Fill(g,new RectangleF(.5f,.5f,Width-1,Height-1),Radius,Surface);Skin.Line(g,new RectangleF(.5f,.5f,Width-1,Height-1),Radius,Border);}
+ public SoftCard(){DoubleBuffered=true;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Opaque,true);}
+ protected override void OnPaintBackground(PaintEventArgs e){} protected override void OnPaint(PaintEventArgs e)=>Skin.Frame(this,e,Skin.ParentSurface(this,Surface),g=>{Skin.Fill(g,new RectangleF(.5f,.5f,Width-1,Height-1),Radius,Surface);Skin.Line(g,new RectangleF(.5f,.5f,Width-1,Height-1),Radius,Border);});
 }
 internal class SoftButton:Button {
  public int Radius{get;set;}=9;
  public bool Quiet{get;set;}
  protected bool hover,down;
- public SoftButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);DoubleBuffered=true;FlatStyle=FlatStyle.Flat;UseVisualStyleBackColor=false;UseMnemonic=false;Cursor=Cursors.Hand;}
- protected override void OnPaintBackground(PaintEventArgs e){e.Graphics.Clear(Parent?.BackColor??BackColor);}
- protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;var surface=BackColor;Color fore=Enabled?ForeColor:Skin.Mix(ForeColor,surface,.5f);
+ public SoftButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Opaque,true);DoubleBuffered=true;FlatStyle=FlatStyle.Flat;UseVisualStyleBackColor=false;UseMnemonic=false;Cursor=Cursors.Hand;}
+ protected override void OnPaintBackground(PaintEventArgs e){}
+ protected override void OnPaint(PaintEventArgs e)=>Skin.Frame(this,e,Skin.ParentSurface(this,BackColor),g=>{var surface=BackColor;Color fore=Enabled?ForeColor:Skin.Mix(ForeColor,surface,.5f);
    if(hover&&Enabled)surface=Skin.Mix(surface,ForeColor,down?.17f:.08f);Skin.Fill(g,new RectangleF(.5f,.5f,Width-1,Height-1),Radius,surface);
    if(FlatAppearance.BorderSize>0&&!Quiet)Skin.Line(g,new RectangleF(.6f,.6f,Width-1.2f,Height-1.2f),Radius,FlatAppearance.BorderColor);
    if(Focused&&ShowFocusCues)Skin.Line(g,new RectangleF(2.5f,2.5f,Width-5,Height-5),Math.Max(3,Radius-2),Skin.Mix(surface,fore,.45f));
    PaintContent(g,fore);
- }
- protected virtual void PaintContent(Graphics g,Color fore){var flags=TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|((TextAlign is ContentAlignment.MiddleLeft or ContentAlignment.TopLeft or ContentAlignment.BottomLeft)?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter);TextRenderer.DrawText(g,Text,Font,new Rectangle(Padding.Left+7,2,Math.Max(1,Width-Padding.Horizontal-14),Height-4),fore,flags);}
+ });
+ protected virtual void PaintContent(Graphics g,Color fore){var flags=TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|((TextAlign is ContentAlignment.MiddleLeft or ContentAlignment.TopLeft or ContentAlignment.BottomLeft)?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter);Skin.Text(g,Text,Font,new RectangleF(Padding.Left+7,1,Math.Max(1,Width-Padding.Horizontal-14),Height-2),fore,(flags&TextFormatFlags.HorizontalCenter)!=0);}
  protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
  protected override void OnMouseLeave(EventArgs e){hover=false;down=false;Invalidate();base.OnMouseLeave(e);}
  protected override void OnMouseDown(MouseEventArgs e){down=true;Invalidate();base.OnMouseDown(e);}
@@ -44,8 +50,9 @@ internal class SoftButton:Button {
  protected override void OnLostFocus(EventArgs e){Invalidate();base.OnLostFocus(e);}
 }
 internal sealed class NavButton:SoftButton {
- readonly int glyph;readonly bool active;readonly Color accent;
+ readonly int glyph;bool active;readonly Color accent;
  public NavButton(int i,bool active,Color a){glyph=i;this.active=active;accent=a;Radius=10;Quiet=true;Padding=new Padding(0);TextAlign=ContentAlignment.MiddleLeft;}
+ public void SetActive(bool selected,Color side,Color sub){active=selected;BackColor=selected?Skin.Mix(side,accent,.13f):side;ForeColor=selected?accent:sub;Invalidate();}
  protected override void PaintContent(Graphics g,Color fore){if(active)Skin.Fill(g,new RectangleF(2,11,3,Height-22),1.5f,accent);var c=active?accent:fore;using var p=new Pen(c,1.5f);p.StartCap=p.EndCap=LineCap.Round;p.LineJoin=LineJoin.Round;float x=16,y=(Height-17)/2f;var rect=new RectangleF(x,y,17,17);switch(glyph){
  case 0:g.DrawEllipse(p,x+5,y+5,7,7);for(int i=0;i<8;i++){double a=i*Math.PI/4;float dx=(float)Math.Cos(a),dy=(float)Math.Sin(a);g.DrawLine(p,x+8.5f+dx*6,y+8.5f+dy*6,x+8.5f+dx*8,y+8.5f+dy*8);}break;
  case 1:Skin.Line(g,rect,3,c,1.5f);g.DrawLine(p,x+4,y+6,x+13,y+6);g.DrawLine(p,x+4,y+11,x+11,y+11);break;
@@ -56,15 +63,16 @@ internal sealed class NavButton:SoftButton {
  case 6:Skin.Line(g,new RectangleF(x+2,y+2,13,13),3,c,1.4f);g.DrawLine(p,x,y+6,x+2,y+6);g.DrawLine(p,x+15,y+10,x+17,y+10);g.DrawLine(p,x+6,y,x+6,y+2);g.DrawLine(p,x+10,y+15,x+10,y+17);break;
  default:g.DrawEllipse(p,rect);g.DrawLine(p,x+8.5f,y+7,x+8.5f,y+13);g.DrawLine(p,x+8.5f,y+4,x+8.5f,y+4.6f);break;
  }
- TextRenderer.DrawText(g,Text,Font,new Rectangle(42,0,Width-50,Height),fore,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+ using var selected=active?Skin.Font(10,true):null;Skin.Text(g,Text,selected??Font,new RectangleF(42,0,Width-50,Height),fore);
  }
 }
 internal sealed class FlickBrand:Control {
- readonly Color accent;
- public FlickBrand(Color a){accent=a;DoubleBuffered=true;Height=78;Dock=DockStyle.Top;AccessibleName="Flick";SetStyle(ControlStyles.SupportsTransparentBackColor,true);BackColor=Color.Transparent;}
- protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;Skin.ArrowLogo(g,new RectangleF(19,19,40,40),accent);using var family=new Font("Bahnschrift SemiBold",29,FontStyle.Bold,GraphicsUnit.Pixel);using var brush=new SolidBrush(accent);
+ Color accent;
+ public void SetAccent(Color a){accent=a;Invalidate();}
+ public FlickBrand(Color a){accent=a;DoubleBuffered=true;Height=78;Dock=DockStyle.Top;AccessibleName="Flick";SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque|ControlStyles.OptimizedDoubleBuffer,true);}
+ protected override void OnPaintBackground(PaintEventArgs e){} protected override void OnPaint(PaintEventArgs e)=>Skin.Frame(this,e,Skin.ParentSurface(this,BackColor),g=>{Skin.ArrowLogo(g,new RectangleF(19,19,40,40),accent);using var family=new Font("Bahnschrift SemiBold",29,FontStyle.Bold,GraphicsUnit.Pixel);using var brush=new SolidBrush(accent);
   g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;float at=70;foreach(char ch in "FLICK"){var s=ch.ToString();g.DrawString(s,family,brush,new PointF(at,20),StringFormat.GenericTypographic);at+=g.MeasureString(s,family,new SizeF(100,100),StringFormat.GenericTypographic).Width+1.6f;}
- }
+ });
 }
 internal sealed class PatternRail:Panel {
  public Color Accent{get;set;}
@@ -80,18 +88,18 @@ internal sealed class PatternRail:Panel {
   for(int i=0;i<4;i++){float x=23+i*61,y=anchorY-80+(i%2)*32;g.FillEllipse(node,x-2,y-2,4,4);g.DrawEllipse(subtle,x-7,y-7,14,14);g.DrawLines(line,[new PointF(x+12,y-4),new PointF(x+16,y),new PointF(x+12,y+4)]);}
   using var dots=new SolidBrush(Skin.Mix(baseC,a,.07f));for(int y=height-250;y<height-25;y+=17)for(int x=10;x<width;x+=17)g.FillEllipse(dots,x,y,1.7f,1.7f);
  }
- protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);DrawPattern(e.Graphics,ClientRectangle);}
+ protected override void OnPaintBackground(PaintEventArgs e){} protected override void OnPaint(PaintEventArgs e)=>Skin.Frame(this,e,BackColor,g=>DrawPattern(g,ClientRectangle));
 }
 internal sealed class SoftSwitch:Control {
  bool state,hover;readonly Color surface,edge,ink,accent;readonly bool label;
  public event EventHandler? CheckedChanged;
  public bool Checked{get=>state;set{if(state==value)return;state=value;Invalidate();CheckedChanged?.Invoke(this,EventArgs.Empty);}}
- public SoftSwitch(bool value,bool label,Color surface,Color edge,Color ink,Color accent){state=value;this.label=label;this.surface=surface;this.edge=edge;this.ink=ink;this.accent=accent;BackColor=surface;ForeColor=ink;Cursor=Cursors.Hand;TabStop=true;AccessibleRole=AccessibleRole.CheckButton;DoubleBuffered=true;Height=34;}
- protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(Parent?.BackColor??surface);var tr=label?new RectangleF(Width-52,(Height-21)/2f,39,21):new RectangleF((Width-41)/2f,(Height-23)/2f,41,23);
-  if(label){var r=new RectangleF(.5f,.5f,Width-1,Height-1);if(hover||state)Skin.Fill(g,r,8,Skin.Mix(surface,accent,state?.09f:.045f));TextRenderer.DrawText(g,Text,Font,new Rectangle(11,0,Math.Max(1,Width-69),Height),ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);}
+ public SoftSwitch(bool value,bool label,Color surface,Color edge,Color ink,Color accent){state=value;this.label=label;this.surface=surface;this.edge=edge;this.ink=ink;this.accent=accent;BackColor=surface;ForeColor=ink;Cursor=Cursors.Hand;TabStop=true;AccessibleRole=AccessibleRole.CheckButton;DoubleBuffered=true;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque|ControlStyles.OptimizedDoubleBuffer,true);Height=34;}
+ protected override void OnPaintBackground(PaintEventArgs e){} protected override void OnPaint(PaintEventArgs e)=>Skin.Frame(this,e,Skin.ParentSurface(this,surface),g=>{var tr=label?new RectangleF(Width-52,(Height-21)/2f,39,21):new RectangleF((Width-41)/2f,(Height-23)/2f,41,23);
+  if(label){var r=new RectangleF(.5f,.5f,Width-1,Height-1);if(hover||state)Skin.Fill(g,r,8,Skin.Mix(surface,accent,state?.09f:.045f));Skin.Text(g,Text,Font,new RectangleF(11,0,Math.Max(1,Width-69),Height),ink);}
   Skin.Fill(g,tr,tr.Height/2,state?(hover?Skin.Mix(accent,Color.White,.10f):accent):edge);if(!state)Skin.Line(g,tr,tr.Height/2,Skin.Mix(edge,ink,.16f));using var dot=new SolidBrush(state?Color.White:Skin.Mix(ink,surface,.15f));float sz=tr.Height-8;float knob=state?tr.Right-sz-4:tr.Left+4;g.FillEllipse(dot,knob,tr.Top+4,sz,sz);
   if(Focused&&ShowFocusCues)Skin.Line(g,new RectangleF(1.5f,1.5f,Width-3,Height-3),8,Skin.Mix(accent,ink,.2f));
- }
+ });
  protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
  protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
  protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);if(e.Button==MouseButtons.Left&&ClientRectangle.Contains(e.Location))Checked=!Checked;}
@@ -118,7 +126,7 @@ internal sealed class ScrollHost:Panel {
  sealed class ScrollThumb(ScrollHost owner):Control {
   bool hover,drag;int pressY,pressOffset;
   RectangleF Thumb {get{float height=Math.Max(24,(Height-4)*owner.Height/(float)Math.Max(1,owner.Height+owner.max));height=Math.Min(Height-4,height);float y=2+(Height-4-height)*owner.scroll/Math.Max(1f,owner.max);return new RectangleF(4,y,6,height);}}
-  protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(owner.BackColor);Skin.Fill(g,new RectangleF(5,2,4,Math.Max(0,Height-4)),2,Skin.Mix(owner.BackColor,owner.edge,.45f));Skin.Fill(g,Thumb,3,hover||drag?Skin.Mix(owner.accent,owner.ink,.2f):Skin.Mix(owner.edge,owner.ink,.18f));}
+  protected override void OnPaintBackground(PaintEventArgs e){} protected override void OnPaint(PaintEventArgs e)=>Skin.Frame(this,e,owner.BackColor,g=>{Skin.Fill(g,new RectangleF(5,2,4,Math.Max(0,Height-4)),2,Skin.Mix(owner.BackColor,owner.edge,.45f));Skin.Fill(g,Thumb,3,hover||drag?Skin.Mix(owner.accent,owner.ink,.2f):Skin.Mix(owner.edge,owner.ink,.18f));});
   protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();}
   protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();}
   protected override void OnMouseDown(MouseEventArgs e){if(e.Button!=MouseButtons.Left)return;var th=Thumb;if(!th.Contains(e.Location)){owner.SetOffset(owner.scroll+(e.Y<th.Top?-owner.Height:owner.Height));}drag=true;Capture=true;pressY=e.Y;pressOffset=owner.scroll;}
@@ -127,5 +135,8 @@ internal sealed class ScrollHost:Panel {
   protected override void OnMouseCaptureChanged(EventArgs e){drag=false;Invalidate();}
  }
 }
+
+
+
 
 

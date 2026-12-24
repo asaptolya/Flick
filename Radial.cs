@@ -146,19 +146,23 @@ internal sealed class WheelView:PassiveForm {
  protected override void Dispose(bool disposing){if(disposing)anim.Dispose();base.Dispose(disposing);}
 }
 internal sealed class QuickProgress:Form {
- readonly Label title=new(){Dock=DockStyle.Top,Height=25,TextAlign=ContentAlignment.MiddleLeft};readonly Label detail=new(){Dock=DockStyle.Top,Height=31,AutoEllipsis=true};readonly ProgressBar bar=new(){Height=10,Dock=DockStyle.Top};readonly Button cancel=new(){Text=L.S("Отменить"),Dock=DockStyle.Bottom,Height=30};
- public QuickProgress(Action stop){Text=L.T("Flick · конвертация","Flick · conversion");BackColor=Color.FromArgb(24,29,36);ForeColor=Color.White;Font=new Font("Segoe UI",9);FormBorderStyle=FormBorderStyle.FixedToolWindow;ShowInTaskbar=false;TopMost=true;StartPosition=FormStartPosition.Manual;ClientSize=new Size(370,105);Padding=new Padding(10,3,10,5);var r=Screen.FromPoint(Cursor.Position).WorkingArea;Location=new Point(r.Right-Width-14,r.Bottom-Height-14);title.ForeColor=Color.FromArgb(224,64,90);cancel.FlatStyle=FlatStyle.Flat;cancel.BackColor=Color.FromArgb(41,49,59);cancel.ForeColor=Color.White;Controls.Add(bar);Controls.Add(detail);Controls.Add(title);Controls.Add(cancel);cancel.Click+=(_,_)=>{if(completed)Close();else stop();};FormClosing+=(_,_)=>{if(!completed)stop();};}
- protected override bool ShowWithoutActivation=>true;
- public void Report(string caption,string desc,int percent){if(IsDisposed)return;title.Text=caption;detail.Text=desc;bar.Value=Math.Clamp(percent,0,100);}
- bool completed; public void Finish(string desc){completed=true;Report(L.S("Готово"),desc,100);cancel.Text=L.S("Закрыть");}
+ readonly Label title=new(),detail=new(),amount=new();readonly SoftProgress bar=new();readonly SoftButton cancel=new();readonly SoftCard shell=new();bool completed;
+ public QuickProgress(Action stop,WheelPrefs pref){
+  var light=pref.Light;var bg=light?Color.FromArgb(245,246,249):Color.FromArgb(16,17,21);var face=light?Color.White:Color.FromArgb(26,28,34);var edge=light?Color.FromArgb(220,224,231):Color.FromArgb(41,44,54);var ink=light?Color.FromArgb(28,31,40):Color.FromArgb(242,244,247);var sub=light?Color.FromArgb(95,103,120):Color.FromArgb(155,164,181);var accent=Color.FromArgb(pref.Accent);
+  Text=L.T("Flick · конвертация","Flick · conversion");BackColor=bg;ForeColor=ink;Font=Skin.Font(10);FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;StartPosition=FormStartPosition.Manual;ClientSize=new Size(390,143);DoubleBuffered=true;
+  var r=Screen.FromPoint(Cursor.Position).WorkingArea;Location=new Point(r.Right-Width-14,r.Bottom-Height-14);
+  shell.Dock=DockStyle.Fill;shell.Surface=shell.BackColor=face;shell.Border=edge;shell.Radius=16;Controls.Add(shell);
+  title.Font=Skin.Font(12,true);title.ForeColor=accent;title.BackColor=face;title.SetBounds(16,12,275,26);title.AutoEllipsis=true;
+  amount.Font=Skin.Font(10,true);amount.ForeColor=ink;amount.BackColor=face;amount.TextAlign=ContentAlignment.MiddleRight;amount.SetBounds(307,12,65,26);amount.Text="0%";
+  detail.Font=Skin.Font(9);detail.ForeColor=sub;detail.BackColor=face;detail.AutoEllipsis=true;detail.SetBounds(16,42,356,29);
+  bar.BackColor=face;bar.Palette(edge,accent);bar.SetBounds(16,76,356,12);
+  cancel.Text=L.S("Отменить");cancel.Font=Skin.Font(9,true);cancel.BackColor=Skin.Mix(face,accent,.11f);cancel.ForeColor=ink;cancel.FlatAppearance.BorderColor=edge;cancel.FlatAppearance.BorderSize=1;cancel.SetBounds(259,98,113,32);
+  shell.Controls.AddRange([title,detail,amount,bar,cancel]);cancel.Click+=(_,_)=>{if(completed)Close();else stop();};FormClosing+=(_,_)=>{if(!completed)stop();};
+  Shown+=(_,_)=>{if(Environment.OSVersion.Version.Build>=22000){int v=2;DwmSetWindowAttribute(Handle,33,ref v,4);}};
+ }
+ [System.Runtime.InteropServices.DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
+ protected override bool ShowWithoutActivation=>true;protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ExStyle|=0x08000000|0x80;return cp;}}
+ public void Report(string caption,string desc,int percent){if(IsDisposed)return;title.Text=caption;detail.Text=desc;bar.Value=Math.Clamp(percent,0,100);amount.Text=bar.Value+"%";}
+ public void Finish(string desc){completed=true;Report(L.S("Готово"),desc,100);cancel.Text=L.S("Закрыть");}
 }
-
-
-
-
-
-
-
-
-
 

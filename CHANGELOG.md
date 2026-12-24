@@ -1,5 +1,12 @@
 # Changes / Изменения
 
+## 1.2.2 — Native redraw fix and conversion UI
+- Fix native repaint strips and coloured corner artifacts: complete opaque buffered surfaces, no transparent parent backgrounds.
+- Keep the sidebar and logo controls alive while navigating; refresh only the page content.
+- Refine the manual conversion queue and compact progress widget in the same rounded, theme-aware Flick style.
+- Preserve configured language, theme, accent, gestures, outputs, editor and user preferences.
+- Checked real window repaint and 36 targeted native clicks, resize, scrolling, unchanged sidebar pixels after partial invalidation and real PNG→JPG from the queue.
+
 ## 1.2.1 — Refined interface
 - Soft graphite/red design, rounded cards, controls, switches, dropdowns and scrollbars.
 - One geometric FLICK wordmark, line icons and subtle accent-aware artwork in the sidebar.
@@ -23,5 +30,6 @@
 ## 1.0.0
 - Local images/audio/video/documents/tables and ZIP/GZIP conversions.
 - Batch processing, tray, Explorer context menu and opt-in startup.
+
 
 
