@@ -1,0 +1,16 @@
+# Ignore local build products, test artefacts, and personal files by default.
+*
+!.gitignore
+!ConverterTools.csproj
+!global.json
+!NuGet.Config
+!*.cs
+!ConverterTools.ico
+!make-icon.ps1
+!verify.ps1
+!README.md
+!CHANGELOG.md
+!wheel-preview.png
+!samples.py
+!complete-samples.py
+!ape-sample.py
