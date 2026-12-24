@@ -1,4 +1,4 @@
-# Ignore local build products, test artefacts, and personal files by default.
+# Local fixtures, old releases, user files and build products never enter the repo.
 *
 !.gitignore
 !ConverterTools.csproj
@@ -9,8 +9,8 @@
 !make-icon.ps1
 !verify.ps1
 !README.md
+!README.ru.md
 !CHANGELOG.md
 !wheel-preview.png
-!samples.py
-!complete-samples.py
-!ape-sample.py
+!settings-preview.png
+!settings-radial-preview.png

@@ -1,59 +1,68 @@
-# Converter Tools 1.1 · Windows
+# Flick 1.2
 
-Локальный конвертер изображений, видео, аудио, таблиц и текстовых документов. Берёт выделенные файлы из Проводника; оригиналы не меняет. Не использует облако, не загружает кодеки и не переименовывает расширение вместо преобразования содержимого.
+![Flick settings](settings-preview.png)
 
-## Круговое меню (новое в 1.1)
+Flick (formerly Converter Tools) is a small, local Windows file converter and media editor. It is designed around a radial menu in Explorer: drag a file, hold a modifier, choose an action, and release. Originals stay intact. No account, upload, cloud service or monthly fee is required.
 
-![Круговое меню Converter Tools](wheel-preview.png)
+[Русская инструкция](README.ru.md)
 
-1. В Проводнике возьми мышкой файл или группу выделенных файлов и начни перетаскивание.
-2. Не отпуская левую кнопку, зажми Shift: появится круг с совместимыми расширениями.
-3. Наведи курсор на нужный сектор и отпусти мышь, удерживая Shift. Результат создаётся рядом с исходником; обычного перемещения файла не происходит.
-4. Задержись на секторе «Ещё» для следующей страницы (750 мс). После перелистывания переведи курсор к другому сектору. Центр, отпускание Shift раньше мыши или Esc отменяют выбор.
-5. В трее по ПКМ → «Настройки» можно отключить жест, выбрать светлую/тёмную схему, размер и цвет круга, качество, папку результатов, мини-окно прогресса и автозапуск. Все параметры применяются сразу.
+## Getting started
 
-Жест работает только с файловым перетаскиванием из Проводника. При отпускании приложение возвращает эффект NONE, чтобы Проводник не перемещал исходник. Если Windows не передаёт файловый drag-and-drop, обработка не начнётся. ПКМ, обычное окно и Ctrl+Shift+F8 остаются запасными способами. Выделенные файлы фильтруют общие цели. Во время выполнения одной задачи нельзя начать другую.
+- Download/build the Windows application and keep its `app` files together. Run **Flick.exe**. The primary window is Settings; a single left click on Flick's tray icon also opens Settings. Right-click the tray icon for the secondary manual queue or Quit.
+- **Drag + Shift**: select an output format or Edit. **Drag + Ctrl**: apply a template or compression tool. **Drag + Alt**: copy paths or reveal files. Hold the modifier until releasing the mouse. Release in the center, release the modifier first, or press Esc to cancel.
+- The wheel filters options for selected files. Hover over **MORE** for 750 ms to switch pages, then move to the desired sector.
+- **Ctrl+Shift+F8** opens the manual queue using the active Explorer selection. Drag files directly into that queue or add them via a file picker. Enable **Convert with Flick…** from Settings; on Windows 11 the entry may appear beneath **Show more options**.
+- Settings are saved immediately. The default language is English; Russian and system language are available. Choose dark graphite (red accent by default), light or system theme, wheel size, output location, progress window and optional launch at login. Existing preferences are retained when upgrading; legacy default mint becomes red.
+- Explorer gestures are scoped to actual local file drag-and-drop. The app returns a no-action drop effect, and independently writes new outputs. It never substitutes file renaming for conversion and does not overwrite originals or existing results.
 
-## Быстрый старт
+![Radial menu settings](settings-radial-preview.png)
 
-1. Оставь все файлы из папки `app` вместе и открой `ConverterTools.exe`. Нужен установленный .NET 8 Desktop Runtime x64; для медиа также нужны локальные FFmpeg и FFprobe в PATH. На компьютере, где собрана версия, они уже есть.
-2. В **Настройках** включи **«Конвертировать…» в меню Проводника**. Администратор не нужен. На Windows 11 это обычно ПКМ → **Показать дополнительные параметры** → **Конвертировать…**. Начать можно и без настройки: перетащи файлы в окно.
-3. Выбери выходной формат и нажми **Конвертировать**. По умолчанию результат появится рядом с оригиналом. Можно выбрать одну папку для всей очереди. При совпадении имени появится свободное имя с `(2)`, `(3)` и т. д.
-4. **Ctrl + Shift + F8** берёт выделение в активном окне Проводника. Сочетание работает, пока утилита запущена. Если сочетание занято, это видно в настройках; если Windows не позволяет определить активную вкладку, используй ПКМ или перетаскивание. Крестик скрывает виджет в трей; один левый клик по значку открывает, ПКМ → **Выход** закрывает полностью. Автозапуск в трее включается отдельно и по умолчанию выключен.
-5. Для пачки показаны только общие выходные форматы. **Delete** убирает выбранные строки из очереди, не с диска. **Отменить** останавливает текущий файл и следующие; уже готовые результаты остаются. Детали ошибки доступны при наведении на строку.
+## Settings
 
-## Что умеет
-
-| Вход | Результат |
+| Page | Function |
 |---|---|
-| Изображение | PNG, JPG, WebP, BMP, TIFF, GIF, AVIF |
-| Видео | MP4, MKV, WebM, MOV; извлечение первой звуковой дорожки в аудиофайл; GIF или анимированный WebP |
-| Аудио | MP3, WAV PCM 16-bit, FLAC, M4A (AAC), AAC, Ogg Vorbis, Opus, AIFF PCM 16-bit |
-| CSV, TSV, табличный JSON, XLSX | CSV, TSV, JSON, XLSX |
-| TXT, DOCX | TXT ↔ DOCX |
-| Любой обычный файл | Упаковать отдельным ZIP или GZIP, либо распаковать один GZIP |
+| General | Language, theme, accent, output folder, reveal result, progress, login launch, Explorer integration. |
+| Gestures & shortcuts | Enable the Shift, Ctrl and Alt wheels and queue shortcut individually. |
+| Radial menus | Preview wheel, resize it and enable/disable output formats per supported source category. Unsupported categories are marked unavailable. |
+| Templates | Web-ready JPG 1920, WebP 1280, half-size image, compact MP4, MP3 128 kbps, custom templates. Ctrl-wheel applies them. |
+| Watched folders | Explicitly choose an input folder, separate output folder and format/template. Only new arrivals are processed; no recursive scan, no deletion, no overwrites. Existing files are not processed. Rules that could cause feedback loops are rejected. |
+| Quality | JPG/WebP/AVIF quality, Compress quality, video CRF and audio bitrate. No PDF DPI control without a verified PDF renderer. |
+| Dependencies | Local FFmpeg/FFprobe status and built-in document/archive support. |
+| About | Version, repository and manual queue. |
 
-Изображения на входе: PNG, JPEG, WebP, GIF, BMP, TIFF, AVIF, ICO, PPM/PGM/PBM, TGA и другие из реестра в `Engine.cs`. У HEIC/HEIF, JXL, DDS, HDR и подобных форматов чтение зависит от демультиплексора и декодера установленного FFmpeg; запись HEIC не предлагается. Видео на входе: MP4/M4V, MKV, MOV, WebM, AVI, MPEG/MPG, M2TS/MTS/TS, WMV, FLV, VOB, 3GP/3G2, MXF, OGV и ASF. Аудио на входе: в том числе WAV, MP3, M4A/AAC, FLAC, OGG, Opus, AIFF, WMA, AC3. Повреждённые/зашифрованные файлы или неподдерживаемые потоки сообщают ошибку, а не создают фиктивный результат.
+## Formats and editing
 
-**Медиа.** Видео сохраняет первую картинку и первую доступную звуковую дорожку, без дополнительных дорожек, субтитров и метаданных. Если в источнике нет звука, извлечение не выполняется. Профиль качества влияет на выходные кодеки с потерями, не меняет размеры изображения; нечётная сторона видео может получить один дополнительный пиксель для совместимости. Статический рисунок даёт один кадр; перевод анимации в PNG/JPG/другой статический формат берёт первый кадр. WAV, AIFF и видеопрофили не предназначены для архивного сохранения всех технических параметров. GIF имеет палитру до 256 цветов. На этом ПК установлены FFmpeg/FFprobe 9.0.2; приложение использует установленные программы, они не входят в архив.
+| Source | Actual outputs |
+|---|---|
+| Images | PNG, JPG, WebP, BMP, TIFF, GIF, AVIF |
+| Video | MP4, MKV, WebM, MOV; audio extraction; animated GIF/WebP |
+| Audio | MP3, WAV (PCM 16-bit), FLAC, M4A (AAC), AAC, OGG Vorbis, Opus, AIFF |
+| CSV, TSV, tabular JSON, XLSX | CSV, TSV, JSON, XLSX |
+| TXT, DOCX | TXT ↔ DOCX (plain document text) |
+| Any ordinary file | ZIP/GZIP packaging; single GZIP extraction |
 
-**Документы и таблицы.** TXT в UTF-8 (или Unicode с BOM). DOCX → TXT извлекает абзацы основного документа, без разметки, изображений, сносок и колонтитулов. TXT → DOCX создаёт обычный документ Word. CSV использует запятую, TSV табуляцию; поддерживаются кавычки и многострочные поля. Полностью пустые строки текстовый парсер пропускает. Табличный JSON — массив массивов **строк**, например `[["Имя","Цена"],["Чай","150"]]`. XLSX → таблица берёт первый видимый лист, без стилей, графиков и макросов; числа/даты экспортируются в сохранённом виде (включая числовые серийные даты), для формул берётся кэш результата без пересчёта. При создании XLSX значения записываются как текст, поэтому ведущие нули сохраняются и строки не исполняются как формулы. Лимиты: 32 МиБ на документ и до 1 млн ячеек. PDF, DOC, XLS, произвольные объекты JSON и конвертация между произвольными несовместимыми форматами в 1.1 не поддерживаются.
+Input aliases include JPEG/JPE, TIF, APNG, AVIF, HEIC/HEIF, ICO, PPM/PGM/PBM, DDS, EXR, HDR, JXL, QOI, many audio formats (including APE), and numerous video containers. Decode support depends on the installed FFmpeg build. No arbitrary format renaming, HEIC output, PDF conversion, RAR/7z, old binary Office files or unsupported document/presentation/subtitle translations are implied.
 
-**Упаковка.** Выбор ZIP/GZIP не меняет тип содержимого, а сжимает его. При нескольких входных файлах формируется отдельный архив для каждого. Распаковка GZIP сохраняет данные в новый файл рядом, ограничение результата 2 ГиБ. ZIP-распаковка, архивы 7z/RAR с паролями и произвольная распаковка директорий не реализованы. Чужие файлы не перезаписываются.
+**Edit** is available for a single supported image or video. It opens a borderless, resizable editor with actual preview, spatial crop, handles, and in/out trimming on a timeline for timed media. Seek on the timeline or preview muted playback; export a new PNG or MP4 (H.264 with available original audio encoded as AAC). The editor never changes the source. It does not invent audio or missing frames.
 
-## Удаление и повторная установка
+**Quality and conversion details.** Video converters keep the first video/audio streams, not subtitles, secondary tracks or original metadata. Static image conversion from animated input uses the first frame. GIF and animated WebP preserve timed frames; GIF is palette-limited. Odd video dimensions may be padded by one pixel. Lossless formats do not obey lossy quality sliders. Template resizing does not enlarge images beyond their original dimensions.
 
-Перед перемещением/удалением папки отключи в Настройках пункт Проводника и автозапуск, затем ПКМ по значку → **Выход**. После переноса включи нужные галочки заново. Меняются только пользовательские ключи `HKCU\Software\Classes\*\shell\AsapConverterTools` и собственное значение `AsapConverterTools` в `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Настройка горячей клавиши хранится в `%LOCALAPPDATA%\AsapConverterTools\settings.txt`. Списки выбранных файлов и отчёты программа в фоне не сохраняет; экземпляр только один в пределах пользовательского сеанса.
+**Documents.** TXT is UTF-8 or Unicode with BOM. DOCX → TXT extracts document body text without visual layout, images, footnotes or headers. TXT → DOCX creates a plain document. CSV uses commas; TSV tabs. Quoted and multiline fields are accepted; entirely empty text rows are skipped. JSON table input is an array of arrays of strings, e.g. `[["Item","Price"],["Tea","150"]]`. XLSX exports the first visible sheet's stored values without styling or formula recalculation (dates may be serial numbers); XLSX output stores strings as text to preserve leading zeros and avoid formula execution. 32 MiB/one million cell limits apply.
 
-## Сборка и проверка
+**Archives.** ZIP/GZIP package each input separately. GZIP extraction creates a new file and is limited to 2 GiB. No general archive extraction or password handling. Original and existing filenames are never overwritten: duplicate names receive a free numbered suffix.
 
-В Windows PowerShell/PowerShell 7 из корня исходников с .NET SDK 8.0.424 или совместимым патчем:
+## Requirements, build and verification
+
+Windows + .NET 8 Desktop Runtime x64; media features require `ffmpeg.exe` and `ffprobe.exe` locally on PATH. FFmpeg is not bundled. No administrator account is required. Build using .NET SDK 8.0.424 (or compatible patch), with the included NuGet config:
 
 ```powershell
 dotnet build .\ConverterTools.csproj -c Release -o .\app --configfile .\NuGet.Config
-.\verify.ps1
+.\verify.ps1 -AppFolder app
 ```
 
-Скрипт проверяет приложение на синтетических изображениях, коротком ролике с тишиной, аудио без музыки и документах, включая неудачные конверсии; пишет только в свою новую временную папку, не регистрирует меню и автозапуск и не переключает активное окно. Для автоматизации: `ConverterTools.exe --convert <формат> <файл> <существующая_папка> <новый_путь_отчёта.json>`. Код возврата 0 — успех; 2 — ошибка конвертации, 3 — не удалось создать новый отчёт, 64 — неверный синтаксис. Без `--convert` переданные пути открываются в обычной очереди без автоматического преобразования.
+Tests generate tiny synthetic solid-colour pictures, silence and test patterns; check format conversion, source hashes, collisions, error cases, cancellation, settings persistence and wheel geometry. The optional feature test verifies actual template dimensions, Edit/format choices and watched-folder new-only behaviour. No personal files or online media are needed.
 
+CLI: `Flick.exe --convert <format> <file> <existing_output_folder> <new_report.json>`. Return codes 0 success, 2 conversion failure, 3 report creation failure, 64 invalid syntax.
+
+Before moving or uninstalling Flick, turn off context integration and login launch in Settings, then Quit from the tray. Re-enable any desired options after relocation. The app uses the same per-user registry keys and configuration directory as Converter Tools 1.1, so settings and single-instance behavior migrate instead of duplicating applications.
 

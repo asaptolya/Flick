@@ -22,8 +22,9 @@ internal static class Desktop {
  public static bool Key(IntPtr h,bool b)=>b?RegisterHotKey(h,HotId,0x4000|2|4,(uint)Keys.F8):UnregisterHotKey(h,HotId);
  public static string Exe=>Environment.ProcessPath!;
  public static bool AtLogin {get{using var k=Registry.CurrentUser.OpenSubKey(RunKey);return k?.GetValue(ValueName) as string=="\""+Exe+"\" --tray";}set{using var k=Registry.CurrentUser.CreateSubKey(RunKey);if(value)k.SetValue(ValueName,"\""+Exe+"\" --tray");else k.DeleteValue(ValueName,false);}}
+ public static void RefreshMenuLanguage(){try{if(InMenu){using var k=Registry.CurrentUser.OpenSubKey(ShellKey,true);k?.SetValue("",L.T("Конвертировать с Flick…","Convert with Flick…"));SHChangeNotify(0x08000000,0,IntPtr.Zero,IntPtr.Zero);}}catch{}}
  public static bool InMenu {get{using var k=Registry.CurrentUser.OpenSubKey(ShellKey+@"\command");return k?.GetValue("") as string=="\""+Exe+"\" --open \"%1\"";}set{
-    if(value){using var k=Registry.CurrentUser.CreateSubKey(ShellKey);k.SetValue("","Конвертировать…");k.SetValue("Icon","\""+Exe+"\",0");k.SetValue("MultiSelectModel","Document");using var cmd=k.CreateSubKey("command");cmd.SetValue("","\""+Exe+"\" --open \"%1\"");}
+    if(value){using var k=Registry.CurrentUser.CreateSubKey(ShellKey);k.SetValue("",L.T("Конвертировать с Flick…","Convert with Flick…"));k.SetValue("Icon","\""+Exe+"\",0");k.SetValue("MultiSelectModel","Document");using var cmd=k.CreateSubKey("command");cmd.SetValue("","\""+Exe+"\" --open \"%1\"");}
     else Registry.CurrentUser.DeleteSubKeyTree(ShellKey,false);
     SHChangeNotify(0x08000000,0,IntPtr.Zero,IntPtr.Zero);
  }}
@@ -46,25 +47,30 @@ internal static class Desktop {
 }
 internal static class Program {
  static string ID=>"asaptolya.ConverterTools.1."+WindowsIdentity.GetCurrent().User!.Value+"."+Process.GetCurrentProcess().SessionId;
- [STAThread] static int Main(string[] a){
+ [STAThread] static int Main(string[] a){L.Language=WheelPrefs.Load().Language;
     if(a.Length>0&&a[0]=="--convert")return Cli(a).GetAwaiter().GetResult();
     if(a.Length==1&&a[0] is "--install-menu" or "--remove-menu"){try{Desktop.InMenu=a[0]=="--install-menu";return Desktop.InMenu==(a[0]=="--install-menu")?0:2;}catch{return 3;}}
     if(a.Length==3&&a[0]=="--cancel-test"){using var cancel=new CancellationTokenSource();cancel.CancelAfter(15);try{Engine.ConvertFile(a[1],"mp4",a[2],1,cancel.Token).GetAwaiter().GetResult();return 2;}catch(OperationCanceledException){return 0;}catch{return 3;}}
     ApplicationConfiguration.Initialize();
+    if(a.Length==3&&a[0]=="--feature-test"){try{return FeatureTests.Run(a[1],a[2]).GetAwaiter().GetResult()?0:2;}catch(Exception e){File.WriteAllText(Path.Combine(a[2],"failure.txt"),e.ToString());return 4;}}
+    if(a.Length==2&&a[0]=="--settings-test"){try{return SettingsWindow.SelfTest(a[1])?0:2;}catch(Exception e){File.WriteAllText(Path.Combine(a[1],"failure.txt"),e.ToString());return 4;}}
     if(a.Length==3&&a[0]=="--wheel-test"){try{return Gesture.HeadlessTest(a[1],a[2])?0:2;}catch{return 4;}}
     if(a.Length>0&&a[0]=="--ui-test"){try{using var f=new Widget(true);f.CreateControl();f.PerformLayout();return f.UiCheck()?0:2;}catch{return 4;}}
     using var gate=new Mutex(true,@"Local\"+ID,out bool own);
     var files=a.Where(x=>!x.StartsWith("--")&&File.Exists(x)).Select(Path.GetFullPath).Take(512).ToArray();
     if(a.Contains("--tray")&&!own&&files.Length==0)return 0;
-    if(!own){try{using var client=new NamedPipeClientStream(".",ID,PipeDirection.Out,PipeOptions.CurrentUserOnly);client.Connect(4500);using var wr=new StreamWriter(client,new UTF8Encoding(false));wr.WriteLine(JsonSerializer.Serialize(files));return 0;}catch{MessageBox.Show("Другое окно уже запущено, но не ответило. Открой его из трея.","Converter Tools");return 3;}}
+    if(!own){try{using var client=new NamedPipeClientStream(".",ID,PipeDirection.Out,PipeOptions.CurrentUserOnly);client.Connect(4500);using var wr=new StreamWriter(client,new UTF8Encoding(false));wr.WriteLine(JsonSerializer.Serialize(files));return 0;}catch{MessageBox.Show(L.T("Другое окно уже запущено, но не ответило. Открой его из трея.","Another instance is running, but did not respond. Open its tray icon."),"Flick");return 3;}}
     using var w=new Widget(false);using var cts=new CancellationTokenSource(); _=w.Handle;
-    var listen=Task.Run(async()=>{while(!cts.IsCancellationRequested){try{using var server=new NamedPipeServerStream(ID,PipeDirection.In,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly);await server.WaitForConnectionAsync(cts.Token);using var limit=CancellationTokenSource.CreateLinkedTokenSource(cts.Token);limit.CancelAfter(3000);using var sr=new StreamReader(server,Encoding.UTF8);var data=new char[131072];int len=0,n;while(len<data.Length&&(n=await sr.ReadAsync(data.AsMemory(len),limit.Token))>0){len+=n;if(data[len-1]=='\n')break;}if(len==0||len>=data.Length)continue;var incoming=JsonSerializer.Deserialize<string[]>(new string(data,0,len));if(incoming==null||incoming.Length>512)continue;w.BeginInvoke((Action)(()=>{w.Present();w.AddFiles(incoming);}));}catch(OperationCanceledException){}catch{if(!cts.IsCancellationRequested)await Task.Delay(80);}}});
-    w.AddFiles(files);if(!a.Contains("--tray")||files.Length>0)w.Present();Application.Run();cts.Cancel();try{listen.Wait(500);}catch{}return 0;
+    var listen=Task.Run(async()=>{while(!cts.IsCancellationRequested){try{using var server=new NamedPipeServerStream(ID,PipeDirection.In,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly);await server.WaitForConnectionAsync(cts.Token);using var limit=CancellationTokenSource.CreateLinkedTokenSource(cts.Token);limit.CancelAfter(3000);using var sr=new StreamReader(server,Encoding.UTF8);var data=new char[131072];int len=0,n;while(len<data.Length&&(n=await sr.ReadAsync(data.AsMemory(len),limit.Token))>0){len+=n;if(data[len-1]=='\n')break;}if(len==0||len>=data.Length)continue;var incoming=JsonSerializer.Deserialize<string[]>(new string(data,0,len));if(incoming==null||incoming.Length>512)continue;w.BeginInvoke((Action)(()=>{if(incoming.Length==0)w.OpenSettings();else{w.Present();w.AddFiles(incoming);}}));}catch(OperationCanceledException){}catch{if(!cts.IsCancellationRequested)await Task.Delay(80);}}});
+    w.AddFiles(files);if(files.Length>0)w.Present();else if(!a.Contains("--tray"))w.OpenSettings();Application.Run();cts.Cancel();try{listen.Wait(500);}catch{}return 0;
  }
  static async Task<int> Cli(string[] a){if(a.Length!=5)return 64;var fmt=a[1];var input=a[2];var dir=a[3];var report=a[4];
   // The CLI never overwrites a report or a source. Used by smoke tests and automation.
   try{using var r=new FileStream(report,FileMode.CreateNew,FileAccess.Write,FileShare.Read);using var w=new StreamWriter(r,new UTF8Encoding(false));try{var output=await Engine.ConvertFile(input,fmt,dir,1,CancellationToken.None);await w.WriteAsync(JsonSerializer.Serialize(new{ok=true,output}));return 0;}catch(Exception e){await w.WriteAsync(JsonSerializer.Serialize(new{ok=false,error=e.Message}));return 2;}}catch{return 3;}
  }
 }
+
+
+
 
 

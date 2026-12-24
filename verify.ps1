@@ -1,7 +1,7 @@
 param([string]$AppFolder="app")
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-$exe=(Resolve-Path (Join-Path $AppFolder "ConverterTools.exe")).Path
+$exe=(Resolve-Path (Join-Path $AppFolder "Flick.exe")).Path
 $dir=Join-Path $env:TEMP ("ConverterTools-QA-"+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $dir | Out-Null
 $i=0; $pass=New-Object Collections.Generic.List[string]
@@ -63,9 +63,17 @@ try {
  if($ui.ExitCode -ne 0){throw "Тест виджета: $($ui.ExitCode)"}
  $wheel=Start-Process -FilePath $exe -ArgumentList ('--wheel-test "'+(Join-Path $dir 'clip.mp4')+'" "'+(Join-Path $dir 'wheel.png')+'"') -WindowStyle Hidden -Wait -PassThru
  if($wheel.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $dir 'wheel.png'))){throw 'Проверка геометрии кругового меню'}
+ $setDir=Join-Path $dir "settings";New-Item -ItemType Directory -Path $setDir|Out-Null
+ $settingsTest=Start-Process -FilePath $exe -ArgumentList ('--settings-test "'+$setDir+'"') -WindowStyle Hidden -Wait -PassThru
+ if($settingsTest.ExitCode -ne 0){$failure=Join-Path $setDir 'failure.txt';if(Test-Path -LiteralPath $failure){Get-Content -LiteralPath $failure};throw "Settings test failed: $($settingsTest.ExitCode)"}
+ $featureDir=Join-Path $dir "features";New-Item -ItemType Directory -Path $featureDir|Out-Null
+ $feature=Start-Process -FilePath $exe -ArgumentList ('--feature-test "'+(Join-Path $dir 'проверка с пробелом.png')+'" "'+$featureDir+'"') -WindowStyle Hidden -Wait -PassThru
+ if($feature.ExitCode -ne 0){$failure=Join-Path $featureDir 'failure.txt';if(Test-Path -LiteralPath $failure){Get-Content -LiteralPath $failure};throw "Feature test failed: $($feature.ExitCode)"}
  if(Get-ChildItem -LiteralPath $dir -Filter '.ct-*'){throw 'Остались временные файлы'}
  [pscustomobject]@{ok=$true;cases=$pass.Count;headless_ui=$true;qa_dir=$dir;formats=@($pass)} | ConvertTo-Json -Depth 3
 }finally{Pop-Location}
+
+
 
 
 
