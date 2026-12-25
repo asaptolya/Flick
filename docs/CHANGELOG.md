@@ -1,5 +1,10 @@
 # Changes / Изменения
 
+## 1.2.4 - Audio in the video editor
+- Play the selected video's first audio stream through the Windows default playback device during preview; no separate FFplay install or temporary files.
+- Pause, seek, trim and close stop the preview audio; silent inputs remain silent.
+- Added optional actual audio-device and editor playback regression tests.
+
 ## 1.2.3 - Seamless sidebar and compact progress
 - Smooth upward fade and footer painted on the same opaque sidebar surface.
 - Compact display-only progress; cancel rapid conversions from the tray or manual queue as appropriate.

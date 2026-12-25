@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 namespace ConverterTools;
 
-internal sealed record EditInfo(string Source, int Width, int Height, double DisplayAspect, double Duration, bool Timed, double FramePeriod);
+internal sealed record EditInfo(string Source, int Width, int Height, double DisplayAspect, double Duration, bool Timed, double FramePeriod, bool HasAudio=false);
 
 internal static class EditIO
 {
@@ -59,7 +59,12 @@ internal static class EditIO
         bool timed=Engine.Kind(file)=="video"||Engine.Ext(file) is "gif" or "apng";
         if(timed&&duration<=0)throw new InvalidDataException(L.T("Не удалось определить длительность.","The duration could not be determined."));
         double fps=s.TryGetProperty("avg_frame_rate",out var r)?Ratio(r.GetString(),'/',25):25;
-        return new(file,w,h,(double)w/h*sar,duration,timed,Math.Clamp(1/fps,0.001,1));
+        bool hasAudio=false;
+        if(Engine.Kind(file)=="video"){
+            var audioArgs=new List<string>{"-v","error","-select_streams","a:0","-show_entries","stream=index","-of","csv=p=0"};audioArgs.AddRange(Source(file));
+            hasAudio=(await Run(Engine.Probe,audioArgs,timeout.Token).ConfigureAwait(false)).Length>0;
+        }
+        return new(file,w,h,(double)w/h*sar,duration,timed,Math.Clamp(1/fps,0.001,1),hasAudio);
     }
     internal static async Task<Bitmap> Preview(EditInfo m,double pos,CancellationToken token)
     {
@@ -206,7 +211,7 @@ internal sealed class MediaEditor : Form
     readonly Button save,reset,play,markIn,markOut;
     readonly Color fg,sub,bg,card,accent;
     readonly ToolTip tips=new();
-    EditInfo? media;bool ready,working;
+    EditInfo? media;bool ready,working;long lastPreviewAudioBytes;
     public static bool CanEdit(string input)=>EditIO.Eligible(input);
     public static void Open(string input,WheelPrefs prefs){var form=new MediaEditor(input,prefs);form.Show();form.Activate();}
     public MediaEditor(string input,WheelPrefs p)
@@ -235,7 +240,7 @@ internal sealed class MediaEditor : Form
         canvas.Dock=DockStyle.Fill;canvas.Accent=accent;canvas.Edited+=UpdateDetails;canvas.AccessibleName=L.T("Рамка кадрирования","Crop preview");
         timeline.Dock=DockStyle.Bottom;timeline.Height=30;timeline.Accent=accent;timeline.ForeColor=fg;timeline.Changed+=()=>{if(!ready||working)return;StopPlayback();still?.Cancel();debounce.Stop();debounce.Start();UpdateDetails();};
         var marks=new FlowLayoutPanel{Dock=DockStyle.Top,Height=26,FlowDirection=FlowDirection.LeftToRight,WrapContents=false};
-        play=Btn("▶",async (_,_)=>await PlayOrPause());play.AccessibleName=L.T("Предпросмотр без звука","Play muted preview");play.Size=new(40,24);
+        play=Btn("▶",async (_,_)=>await PlayOrPause());play.AccessibleName=L.T("Воспроизвести предпросмотр","Play preview");play.Size=new(40,24);
         markIn=Btn(L.T("Начало  [I]","Set in  [I]"),(_,_)=>timeline.Mark(true));markOut=Btn(L.T("Конец  [O]","Set out  [O]"),(_,_)=>timeline.Mark(false));
         markIn.Size=markOut.Size=new(90,24);foreach(var b in new[]{play,markIn,markOut}){b.Margin=new Padding(0,0,4,0);marks.Controls.Add(b);}
         hint.ForeColor=sub;hint.TextAlign=ContentAlignment.MiddleLeft;hint.AutoSize=true;hint.Margin=new Padding(4,3,0,0);marks.Controls.Add(hint);
@@ -292,23 +297,72 @@ internal sealed class MediaEditor : Form
         if(media==null||!media.Timed||!ready||working)return;
         if(playback!=null){StopPlayback();return;}
         double t=timeline.Position;if(t<timeline.Start||t>=timeline.End-media.FramePeriod)t=timeline.Start;
-        still?.Cancel();debounce.Stop();using var job=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);playback=job;play.Text="■";
+        double clipEnd=timeline.End;lastPreviewAudioBytes=0;still?.Cancel();debounce.Stop();using var job=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);playback=job;play.Text="■";
         try{
             int w=(int)Math.Clamp(Math.Round(Math.Min(640,360*media.DisplayAspect)),2,640),h=(int)Math.Clamp(Math.Round(w/media.DisplayAspect),2,360);
             var start=new ProcessStartInfo(Engine.Ffmpeg!){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             foreach(var a in new[]{"-hide_banner","-v","error","-nostdin","-ss",t.ToString("0.######",CultureInfo.InvariantCulture)}.Concat(EditIO.Source(media.Source)).Concat(new[]{"-t",(timeline.End-t).ToString("0.######",CultureInfo.InvariantCulture),"-map","0:v:0","-an","-vf",$"fps=12,scale={w}:{h}","-c:v","rawvideo","-pix_fmt","bgra","-f","rawvideo","pipe:1"}))start.ArgumentList.Add(a);
             using var proc=Process.Start(start)!;using var reg=job.Token.Register(()=>{try{if(!proc.HasExited)proc.Kill(true);}catch{}});
             var err=proc.StandardError.ReadToEndAsync();byte[] buf=new byte[w*h*4];var elapsed=new Stopwatch();int index=0;
+            using var sound=media.HasAudio?new PreviewAudio():null;
+            using var audioStop=CancellationTokenSource.CreateLinkedTokenSource(job.Token);Task? soundTask=null;
             try{while(!job.IsCancellationRequested){int n=0;while(n<buf.Length){int got=await proc.StandardOutput.BaseStream.ReadAsync(buf.AsMemory(n),job.Token);if(got==0)break;n+=got;}if(n!=buf.Length)break;
-                if(!elapsed.IsRunning)elapsed.Start();var wait=index/12d-elapsed.Elapsed.TotalSeconds;if(wait>0)await Task.Delay(TimeSpan.FromSeconds(wait),job.Token);
+                if(!elapsed.IsRunning){
+                    if(sound!=null){soundTask=Task.Run(()=>sound.Run(media.Source,t,clipEnd-t,audioStop.Token));try{await sound.Ready.WaitAsync(TimeSpan.FromSeconds(4),job.Token);}catch(TimeoutException){audioStop.Cancel();}}
+                    elapsed.Start();
+                }
+                var wait=index/12d-elapsed.Elapsed.TotalSeconds;if(wait>0)await Task.Delay(TimeSpan.FromSeconds(wait),job.Token);
                 if(job.IsCancellationRequested||IsDisposed)break;
                 var frame=new Bitmap(w,h,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 var bits=frame.LockBits(new(0,0,w,h),System.Drawing.Imaging.ImageLockMode.WriteOnly,frame.PixelFormat);
                 try{Marshal.Copy(buf,0,bits.Scan0,buf.Length);}finally{frame.UnlockBits(bits);}
                 canvas.Frame(frame);timeline.Seek(Math.Min(timeline.End,t+index++/12d),false);UpdateDetails();
-            }}finally{try{if(!proc.HasExited)proc.Kill(true);}catch{}await proc.WaitForExitAsync();await err;}
+                            }
+                if(!job.IsCancellationRequested && elapsed.IsRunning){
+                    var remaining=timeline.End-t-elapsed.Elapsed.TotalSeconds;
+                    if(remaining>0 && remaining<0.3)await Task.Delay(TimeSpan.FromSeconds(remaining),job.Token);
+                    timeline.Seek(clipEnd,false);UpdateDetails();
+                    if(soundTask!=null)try{await soundTask.WaitAsync(TimeSpan.FromMilliseconds(250),job.Token);}catch(TimeoutException){}
+                }
+            }finally{audioStop.Cancel();if(soundTask!=null)await soundTask;lastPreviewAudioBytes=sound?.BytesQueued??0;try{if(!proc.HasExited)proc.Kill(true);}catch{}await proc.WaitForExitAsync();await err;}
+            if(!job.IsCancellationRequested && sound?.Error is string audioError)Report(new IOException(L.T("Не удалось воспроизвести звук: ","Could not play audio: ")+audioError));
         }catch(OperationCanceledException){}catch(Exception ex){if(!job.IsCancellationRequested)Report(ex);}
         finally{if(playback==job)playback=null;if(!IsDisposed)play.Text="▶";}
+    }
+    internal static bool AudioUiSelfTest(string source,string silent,string output)
+    {
+        bool passed=false;
+        var playbackChecks=new List<object>();
+        var log=new List<string>();
+        foreach(var input in new[]{source,silent})
+        {
+            using var form=new MediaEditor(input,new WheelPrefs()){ShowInTaskbar=false,Opacity=0};
+            form.Shown+=async (_,_)=>{
+                try{
+                    var deadline=DateTime.UtcNow.AddSeconds(15);
+                    while(!form.ready&&DateTime.UtcNow<deadline)await Task.Delay(50);
+                    if(!form.ready)throw new IOException("Preview did not initialize: "+form.status.Text);
+                    form.timeline.Seek(.2,false);
+                    var job=form.PlayOrPause();
+                    await Task.Delay(450);
+                    if(form.timeline.Position<=.2)throw new IOException("Timeline did not advance");
+                    form.StopPlayback();await job.WaitAsync(TimeSpan.FromSeconds(4));
+                    long paused=form.lastPreviewAudioBytes;
+                    form.timeline.Seek(.5,false);
+                    await form.PlayOrPause().WaitAsync(TimeSpan.FromSeconds(8));
+                    long full=form.lastPreviewAudioBytes;
+                    bool audioExpected=input==source;
+                    bool ok=(audioExpected?paused>0&&full>0:paused==0&&full==0)&&Math.Abs(form.timeline.Position-form.timeline.End)<.1&&form.playback==null;
+                    playbackChecks.Add(new{audioExpected,paused,full,position=form.timeline.Position,end=form.timeline.End,ok});
+                    if(!ok)throw new IOException("Preview playback validation failed");
+                }catch(Exception ex){log.Add(ex.ToString());}
+                finally{form.Close();}
+            };
+            Application.Run(form);
+        }
+        passed=log.Count==0&&playbackChecks.Count==2;
+        File.WriteAllText(output,JsonSerializer.Serialize(new{passed,playbackChecks,log}));
+        return passed;
     }
     async Task SaveCopy()
     {

@@ -1,4 +1,4 @@
-param([string]$AppFolder="app")
+param([string]$AppFolder="app",[switch]$AudioPreview)
 $ErrorActionPreference='Stop'
 $repoRoot=Split-Path -Parent $PSScriptRoot
 $appPath=if([IO.Path]::IsPathRooted($AppFolder)){$AppFolder}else{Join-Path $repoRoot $AppFolder}
@@ -27,7 +27,7 @@ try {
  Make-Fixture @('-f','lavfi','-i','color=c=0x207C78:s=64x48:r=4:d=1','-frames:v','1','проверка с пробелом.png')
  Make-Fixture @('-f','lavfi','-i','anullsrc=r=44100:cl=mono','-t','0.55','тишина.wav')
  Make-Fixture @('-f','lavfi','-i','testsrc2=s=64x48:r=6:d=1','-f','lavfi','-i','anullsrc=r=44100:cl=mono','-t','1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','clip.mp4')
- Make-Fixture @('-f','lavfi','-i','color=c=gray:s=32x32:r=2:d=1','-an','no audio.mp4')
+ Make-Fixture @('-f','lavfi','-i','color=c=gray:s=32x32:r=2:d=3','-an','no audio.mp4')
  $hash=(Get-FileHash -LiteralPath 'проверка с пробелом.png').Hash
  foreach($fmt in 'png','jpg','webp','bmp','tiff','gif','avif'){
    $p=Convert-Test $fmt 'проверка с пробелом.png'; $probe=Get-Probe $p
@@ -70,6 +70,15 @@ try {
  $featureDir=Join-Path $dir "features";New-Item -ItemType Directory -Path $featureDir|Out-Null
  $feature=Start-Process -FilePath $exe -ArgumentList ('--feature-test "'+(Join-Path $dir 'проверка с пробелом.png')+'" "'+$featureDir+'"') -WindowStyle Hidden -Wait -PassThru
  if($feature.ExitCode -ne 0){$failure=Join-Path $featureDir 'failure.txt';if(Test-Path -LiteralPath $failure){Get-Content -LiteralPath $failure};throw "Feature test failed: $($feature.ExitCode)"}
+ if($AudioPreview){
+   Make-Fixture @('-f','lavfi','-i','testsrc2=s=160x120:r=24:d=3','-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=3','-af','volume=0.03','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-t','3','preview-tone.mp4')
+   foreach($check in '--audio-preview-test','--audio-preview-ui-test'){
+     $result=Join-Path $dir ($check.TrimStart('-')+'.json')
+     $run=Start-Process -FilePath $exe -ArgumentList ($check+' "'+(Join-Path $dir 'preview-tone.mp4')+'" "'+(Join-Path $dir 'no audio.mp4')+'" "'+$result+'"') -WindowStyle Hidden -Wait -PassThru
+     if($run.ExitCode -ne 0){if(Test-Path -LiteralPath $result){Get-Content -LiteralPath $result};throw "Audio preview failed: $check"}
+     $pass.Add("$check : True")
+   }
+ }
  if(Get-ChildItem -LiteralPath $dir -Filter '.ct-*'){throw 'Остались временные файлы'}
  [pscustomobject]@{ok=$true;cases=$pass.Count;headless_ui=$true;qa_dir=$dir;formats=@($pass)} | ConvertTo-Json -Depth 3
 }finally{Pop-Location}

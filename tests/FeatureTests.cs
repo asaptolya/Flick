@@ -1,6 +1,18 @@
 using System.Security.Cryptography;
 namespace ConverterTools;
 internal static class FeatureTests {
+ internal static async Task<bool> AudioPreview(string source,string silent,string report){
+  var m=await EditIO.Inspect(source,CancellationToken.None);var n=await EditIO.Inspect(silent,CancellationToken.None);
+  if(!m.HasAudio||n.HasAudio)throw new InvalidDataException("Audio stream detection");
+  using var p=System.Diagnostics.Process.Start(PreviewAudio.Decoder(source,0.2,0.5))!;
+  using var bytes=new MemoryStream();var err=p.StandardError.ReadToEndAsync();await p.StandardOutput.BaseStream.CopyToAsync(bytes);await p.WaitForExitAsync();await err;
+  if(p.ExitCode!=0||bytes.Length<90000||!bytes.ToArray().Any(b=>b!=0))throw new InvalidDataException("PCM decoder did not return audio");
+  using var audio=new PreviewAudio();await audio.Run(source,0.2,0.5,CancellationToken.None);
+  using var second=new PreviewAudio();using var cancel=new CancellationTokenSource();var task=second.Run(source,0,1.2,cancel.Token);await second.Ready.WaitAsync(TimeSpan.FromSeconds(5));cancel.Cancel();await task.WaitAsync(TimeSpan.FromSeconds(3));
+  bool ok=audio.Error==null&&audio.BytesQueued>=90000&&audio.BytesPlayed>=80000&&second.Error==null&&second.BytesQueued>0;
+  File.WriteAllText(report,System.Text.Json.JsonSerializer.Serialize(new{ok,hasAudio=m.HasAudio,silentHasAudio=n.HasAudio,decoded=bytes.Length,queued=audio.BytesQueued,played=audio.BytesPlayed,audio.Error,cancelled=cancel.IsCancellationRequested,cancelQueued=second.BytesQueued,cancelError=second.Error}));
+  return ok;
+ }
  internal static async Task<bool> Run(string source,string dir){
   Directory.CreateDirectory(dir);var p=new WheelPrefs();p.Normalize();p.Language="en";L.Language="en";
   if(!Gesture.ChoicesFor([source],p,1).Contains("edit")||!Gesture.ChoicesFor([source],p,1).Contains("webp"))return false;
