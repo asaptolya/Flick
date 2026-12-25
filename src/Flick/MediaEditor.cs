@@ -7,13 +7,13 @@ using System.Runtime.InteropServices;
 
 namespace ConverterTools;
 
-internal sealed record EditInfo(string Source, int Width, int Height, double DisplayAspect, double Duration, bool Timed, double FramePeriod, bool HasAudio=false);
+internal sealed record EditInfo(string Source, int Width, int Height, double DisplayAspect, double Duration, bool Timed, double FramePeriod, bool HasAudio=false, bool AudioOnly=false);
 
 internal static class EditIO
 {
     static readonly Dictionary<string,string> Stills = new(StringComparer.OrdinalIgnoreCase) {["png"]="png_pipe",["jpg"]="jpeg_pipe",["jpeg"]="jpeg_pipe",["jpe"]="jpeg_pipe",["bmp"]="bmp_pipe",["webp"]="webp_pipe",["tif"]="tiff_pipe",["tiff"]="tiff_pipe"};
-    const string Formats="mov,matroska,webm,avi,asf,flv,mpeg,mpegts,mpegvideo,m4v,ogg,mxf,gif,apng,png_pipe,jpeg_pipe,bmp_pipe,webp_pipe,tiff_pipe";
-    internal static bool Eligible(string file) => !string.IsNullOrWhiteSpace(file) && (Stills.ContainsKey(Engine.Ext(file)) || Engine.Ext(file) is "gif" or "apng" || Engine.Kind(file)=="video") && Engine.Ffmpeg!=null && Engine.Probe!=null;
+    const string Formats="mov,matroska,webm,avi,asf,flv,mpeg,mpegts,mpegvideo,m4v,ogg,mxf,mp3,wav,flac,aac,aiff,ac3,eac3,caf,ape,wv,au,amr,gif,apng,png_pipe,jpeg_pipe,bmp_pipe,webp_pipe,tiff_pipe";
+    internal static bool Eligible(string file) => !string.IsNullOrWhiteSpace(file) && (Stills.ContainsKey(Engine.Ext(file)) || Engine.Ext(file) is "gif" or "apng" || Engine.Kind(file) is "video" or "audio") && Engine.Ffmpeg!=null && Engine.Probe!=null;
     static string F(double v)=>v.ToString("0.######",CultureInfo.InvariantCulture);
     internal static IEnumerable<string> Source(string file)
     {
@@ -43,6 +43,16 @@ internal static class EditIO
     {
         file=Path.GetFullPath(file);
         if(!Eligible(file)||!File.Exists(file))throw new InvalidDataException(L.T("Файл не поддерживается или недоступен.","This file is unavailable or unsupported."));
+        if(Engine.Kind(file)=="audio"){
+            var audioArgs=new List<string>{"-v","error","-select_streams","a:0","-show_streams","-show_format","-show_entries","stream=duration:format=duration","-of","json"};audioArgs.AddRange(Source(file));
+            using var audioTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);audioTimeout.CancelAfter(TimeSpan.FromSeconds(30));
+            using var audioJson=JsonDocument.Parse(await Run(Engine.Probe,audioArgs,audioTimeout.Token).ConfigureAwait(false));
+            var ar=audioJson.RootElement;
+            if(!ar.TryGetProperty("streams",out var audioStreams)||audioStreams.GetArrayLength()==0)throw new InvalidDataException(L.T("В файле нет звуковой дорожки.","This file contains no audio stream."));
+            double durationAudio=Num(audioStreams[0],"duration",ar.TryGetProperty("format",out var af)?Num(af,"duration"):0);
+            if(durationAudio<=0)throw new InvalidDataException(L.T("Не удалось определить длительность.","The duration could not be determined."));
+            return new(file,1,1,1,durationAudio,true,Math.Min(.02,durationAudio),true,true);
+        }
         var args=new List<string>{"-v","error","-select_streams","v:0","-read_intervals","%+#1","-show_frames","-show_streams","-show_format","-show_entries","stream=width,height,duration,avg_frame_rate,sample_aspect_ratio:stream_side_data=rotation:frame=width,height,sample_aspect_ratio:frame_side_data=rotation:format=duration","-of","json"};
         args.AddRange(Source(file));
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -83,20 +93,33 @@ internal static class EditIO
         int right=Math.Clamp((int)Math.Round(norm.Right*m.Width),x+1,m.Width),bottom=Math.Clamp((int)Math.Round(norm.Bottom*m.Height),y+1,m.Height);
         return Rectangle.FromLTRB(x,y,right,bottom);
     }
-    internal static async Task<string> Save(EditInfo m,RectangleF selection,double from,double to,string? outputFolder,int crf,int bitrate,CancellationToken ct)
+    internal static (string Extension,string Encoder,bool Lossy) AudioTarget(string source)=>Engine.Ext(source) switch{
+        "mp3"=>(".mp3","libmp3lame",true),"m4a" or "m4b"=>(".m4a","aac",true),"aac"=>(".aac","aac",true),
+        "flac"=>(".flac","flac",false),"ogg" or "oga"=>(".ogg","libvorbis",true),"opus"=>(".opus","libopus",true),
+        "aif" or "aiff" or "aifc"=>(".aiff","pcm_s16be",false),_=>(".wav","pcm_s16le",false)
+    };
+    internal static async Task<string> Save(EditInfo m,RectangleF selection,double from,double to,string? outputFolder,int crf,int bitrate,CancellationToken ct,int gainPercent=100)
     {
         var r=PixelCrop(m,selection);
         if(m.Timed && (!double.IsFinite(from)||!double.IsFinite(to)||from<0||to>m.Duration+0.001||from>=to))throw new InvalidDataException(L.T("Проверь границы фрагмента.","Check the selected time range."));
         string folder=string.IsNullOrWhiteSpace(outputFolder)?Path.GetDirectoryName(m.Source)!:Path.GetFullPath(outputFolder);
         if(!Directory.Exists(folder))throw new DirectoryNotFoundException(L.T("Папка сохранения не найдена.","Output folder not found."));
-        string ext=m.Timed?".mp4":".png", basename=Path.GetFileNameWithoutExtension(m.Source)+"_edited", tmp=Path.Combine(folder,".ct-"+Guid.NewGuid().ToString("N")+ext);
+        var audioFormat=AudioTarget(m.Source);string ext=m.AudioOnly?audioFormat.Extension:m.Timed?".mp4":".png", basename=Path.GetFileNameWithoutExtension(m.Source)+"_edited", tmp=Path.Combine(folder,".ct-"+Guid.NewGuid().ToString("N")+ext);
         var args=new List<string>{"-hide_banner","-v","error","-nostdin","-n"};
         if(m.Timed&&from>0)args.AddRange(["-ss",F(from)]);
-        args.AddRange(Source(m.Source));args.AddRange(["-map","0:v:0"]);
+        args.AddRange(Source(m.Source));args.AddRange(["-map",m.AudioOnly?"0:a:0":"0:v:0"]);
         string crop=$"crop={r.Width}:{r.Height}:{r.X}:{r.Y}:exact=1";
-        if(m.Timed)args.AddRange(["-t",F(to-from),"-map","0:a?","-vf",crop+",pad=ceil(iw/2)*2:ceil(ih/2)*2","-c:v","libx264","-preset","fast","-crf",Math.Clamp(crf<=0?22:crf,0,51).ToString(),"-pix_fmt","yuv420p","-c:a","aac","-b:a",Math.Clamp(bitrate<=0?192:bitrate,48,512)+"k","-movflags","+faststart","-map_chapters","-1"]);
+        if(m.AudioOnly){
+            args.AddRange(["-t",F(to-from),"-vn","-sn","-dn","-c:a",audioFormat.Encoder]);
+            if(audioFormat.Lossy&&audioFormat.Encoder!="libvorbis")args.AddRange(["-b:a",Math.Clamp(bitrate<=0?192:bitrate,48,320)+"k"]);
+            if(audioFormat.Encoder=="libvorbis")args.AddRange(["-q:a","5"]);
+            if(audioFormat.Extension==".m4a")args.AddRange(["-movflags","+faststart"]);
+        }
+        else if(m.Timed)args.AddRange(["-t",F(to-from),"-map","0:a?","-vf",crop+",pad=ceil(iw/2)*2:ceil(ih/2)*2","-c:v","libx264","-preset","fast","-crf",Math.Clamp(crf<=0?22:crf,0,51).ToString(),"-pix_fmt","yuv420p","-c:a","aac","-b:a",Math.Clamp(bitrate<=0?192:bitrate,48,512)+"k","-movflags","+faststart","-map_chapters","-1"]);
         else args.AddRange(["-vf",crop,"-frames:v","1","-an","-c:v","png","-update","1"]);
-        args.AddRange(["-metadata:s:v:0","rotate=0",tmp]);
+        if(m.HasAudio&&gainPercent!=100)args.AddRange(["-filter:a","volume="+F(Math.Clamp(gainPercent,0,400)/100d)+":precision=fixed"]);
+        if(!m.AudioOnly)args.AddRange(["-metadata:s:v:0","rotate=0"]);
+        args.Add(tmp);
         try
         {
             await Run(Engine.Ffmpeg,args,ct).ConfigureAwait(false);ct.ThrowIfCancellationRequested();
@@ -197,12 +220,30 @@ internal sealed class CutTimeline : Control
     protected override bool IsInputKey(Keys keyData)=>(keyData&Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Home or Keys.End || base.IsInputKey(keyData);
     protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);switch(e.KeyCode){case Keys.Left:Seek(Position-step);break;case Keys.Right:Seek(Position+step);break;case Keys.Home:Seek(Start);break;case Keys.End:Seek(End);break;case Keys.I:Mark(true);break;case Keys.O:Mark(false);break;default:return;}e.Handled=true;}
 }
+internal sealed class AudioSurface : Control
+{
+    internal Color Accent=Color.IndianRed, Surface=Color.FromArgb(38,41,49), Ink=Color.White, Sub=Color.Gray;
+    int peak;
+    internal int Peak{get=>peak;set{value=Math.Clamp(value,0,100);if(peak!=value){peak=value;Invalidate();}}}
+    internal AudioSurface(){DoubleBuffered=true;ResizeRedraw=true;}
+    protected override void OnPaint(PaintEventArgs e){
+        base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+        var box=new RectangleF(12,12,Math.Max(1,Width-24),Math.Max(1,Height-24));Skin.Fill(g,box,15,Surface);
+        using var title=new Font("Segoe UI",18,FontStyle.Bold);using var small=new Font("Segoe UI",10);
+        float y=Height/2f;
+        Skin.Text(g,L.T("АУДИОРЕДАКТОР","AUDIO EDITOR"),title,new RectangleF(0,y-80,Width,34),Ink,true);
+        Skin.Text(g,L.T("Обрезка и громкость","Trim and volume"),small,new RectangleF(0,y-42,Width,25),Sub,true);
+        float track=Math.Min(Width-50,340),x=(Width-track)/2;int bars=25;
+        for(int i=0;i<bars;i++){float bw=track/bars-3;float h=24;var color=i<Math.Ceiling(Peak*bars/100d)?(i>21?Color.Orange:Accent):Skin.Mix(Surface,Sub,.24f);Skin.Fill(g,new RectangleF(x+i*track/bars,y+2,bw,h),3,color);}
+        Skin.Text(g,L.T("Уровень воспроизведения","Playback level"),small,new RectangleF(0,y+36,Width,25),Sub,true);
+    }
+}
 internal sealed class MediaEditor : Form
 {
     readonly WheelPrefs prefs;
     readonly string source;
     readonly CropSurface canvas=new();
-    readonly CutTimeline timeline=new();
+    readonly CutTimeline timeline=new();readonly AudioSurface audioSurface=new();readonly FlickSlider gain;readonly Label gainValue=new();readonly TableLayoutPanel gainRow=new(){Dock=DockStyle.Fill,Margin=Padding.Empty};int gainPercent=100;
     readonly Label title=new(),meta=new(),hint=new(),status=new();
     readonly System.Windows.Forms.Timer debounce=new(){Interval=95};
     readonly CancellationTokenSource lifetime=new();CancellationTokenSource? still,export,playback;
@@ -226,9 +267,9 @@ internal sealed class MediaEditor : Form
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle=FormBorderStyle.None;Padding=new Padding(7);StartPosition=FormStartPosition.CenterScreen;
         MinimumSize=new Size(490,390);ClientSize=new Size(675,527);MaximizedBounds=Screen.FromPoint(Cursor.Position).WorkingArea;KeyPreview=true;
-        var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Margin=new Padding(0),Padding=new Padding(3),BackColor=bg};
+        var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=7,Margin=new Padding(0),Padding=new Padding(3),BackColor=bg};
         layout.ColumnStyles.Add(new(SizeType.Percent,100));
-        foreach(var (type,val) in new[]{(SizeType.Absolute,40),(SizeType.Absolute,27),(SizeType.Percent,100),(SizeType.Absolute,55),(SizeType.Absolute,26),(SizeType.Absolute,45)})layout.RowStyles.Add(new(type,val));
+        foreach(var (type,val) in new[]{(SizeType.Absolute,40),(SizeType.Absolute,27),(SizeType.Percent,100),(SizeType.Absolute,55),(SizeType.Absolute,0),(SizeType.Absolute,26),(SizeType.Absolute,45)})layout.RowStyles.Add(new(type,val));
         Controls.Add(layout);
         var head=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=Padding.Empty};
         head.ColumnStyles.Add(new(SizeType.Percent,100));head.ColumnStyles.Add(new(SizeType.Absolute,40));head.ColumnStyles.Add(new(SizeType.Absolute,40));
@@ -238,7 +279,18 @@ internal sealed class MediaEditor : Form
         var close=Btn("×",(_,_)=>Close());close.AccessibleName=L.T("Закрыть","Close");head.Controls.Add(title,0,0);head.Controls.Add(maximize,1,0);head.Controls.Add(close,2,0);
         meta.Text=Path.GetFileName(source);meta.AutoEllipsis=true;meta.Dock=DockStyle.Fill;meta.TextAlign=ContentAlignment.MiddleLeft;meta.ForeColor=sub;meta.Margin=new Padding(7,0,3,0);
         canvas.Dock=DockStyle.Fill;canvas.Accent=accent;canvas.Edited+=UpdateDetails;canvas.AccessibleName=L.T("Рамка кадрирования","Crop preview");
-        timeline.Dock=DockStyle.Bottom;timeline.Height=30;timeline.Accent=accent;timeline.ForeColor=fg;timeline.Changed+=()=>{if(!ready||working)return;StopPlayback();still?.Cancel();debounce.Stop();debounce.Start();UpdateDetails();};
+        audioSurface.Dock=DockStyle.Fill;audioSurface.BackColor=bg;audioSurface.Visible=false;audioSurface.Accent=accent;audioSurface.Surface=card;audioSurface.Ink=fg;audioSurface.Sub=sub;
+        var previewHost=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};previewHost.Controls.Add(canvas);previewHost.Controls.Add(audioSurface);
+        gainRow.ColumnCount=4;gainRow.RowCount=1;gainRow.BackColor=card;gainRow.Padding=new Padding(8,2,7,2);
+        foreach(var (type,val) in new[]{(SizeType.Absolute,110),(SizeType.Percent,100),(SizeType.Absolute,55),(SizeType.Absolute,60)})gainRow.ColumnStyles.Add(new(type,val));
+        var gainLabel=new Label{Text=L.T("Громкость","Volume"),Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=fg,Margin=Padding.Empty};
+        gain=new FlickSlider(0,400,100,accent,Skin.Mix(card,sub,.32f),p.Light?fg:Color.White){Dock=DockStyle.Fill,BackColor=card,Margin=Padding.Empty,AccessibleName=L.T("Громкость","Volume")};
+        gainValue.Text="100%";gainValue.Dock=DockStyle.Fill;gainValue.ForeColor=accent;gainValue.TextAlign=ContentAlignment.MiddleCenter;gainValue.Margin=Padding.Empty;
+        var resetGain=Btn("100%",(_,_)=>gain.Value=100);resetGain.Dock=DockStyle.Fill;resetGain.AccessibleName=L.T("Сбросить громкость","Reset volume");
+        gain.ValueChanged+=(_,_)=>{Volatile.Write(ref gainPercent,gain.Value);gainValue.Text=gain.Value+"%";};
+        gainRow.Controls.Add(gainLabel,0,0);gainRow.Controls.Add(gain,1,0);gainRow.Controls.Add(gainValue,2,0);gainRow.Controls.Add(resetGain,3,0);gainRow.Visible=false;
+        tips.SetToolTip(gain,L.T("0–400%. Высокое усиление может исказить громкий звук. Применяется и к предпросмотру, и к сохранённой копии.","0–400%. High gain can distort loud audio. Applies to preview and export."));
+        timeline.Dock=DockStyle.Bottom;timeline.Height=30;timeline.Accent=accent;timeline.ForeColor=fg;timeline.Changed+=()=>{if(!ready||working)return;StopPlayback();still?.Cancel();debounce.Stop();if(media?.AudioOnly!=true)debounce.Start();UpdateDetails();};
         var marks=new FlowLayoutPanel{Dock=DockStyle.Top,Height=26,FlowDirection=FlowDirection.LeftToRight,WrapContents=false};
         play=Btn("▶",async (_,_)=>await PlayOrPause());play.AccessibleName=L.T("Воспроизвести предпросмотр","Play preview");play.Size=new(40,24);
         markIn=Btn(L.T("Начало  [I]","Set in  [I]"),(_,_)=>timeline.Mark(true));markOut=Btn(L.T("Конец  [O]","Set out  [O]"),(_,_)=>timeline.Mark(false));
@@ -250,8 +302,8 @@ internal sealed class MediaEditor : Form
         save=Btn(L.T("Сохранить копию","Save a copy"),async (_,_)=>{if(working){export?.Cancel();return;}await SaveCopy();});save.Size=new(156,34);save.BackColor=accent;save.ForeColor=accent.GetBrightness()>.53?Color.FromArgb(15,20,25):Color.White;save.Enabled=false;
         reset=Btn(L.T("Сбросить рамку","Reset crop"),(_,_)=>canvas.ResetCrop());reset.Size=new(122,34);reset.Enabled=false;
         actions.Controls.Add(save);actions.Controls.Add(reset);
-        layout.Controls.Add(head,0,0);layout.Controls.Add(meta,0,1);layout.Controls.Add(canvas,0,2);layout.Controls.Add(timing,0,3);layout.Controls.Add(status,0,4);layout.Controls.Add(actions,0,5);
-        if(Engine.Kind(source)!="video"&&Engine.Ext(source) is not ("gif" or "apng"))layout.RowStyles[3].Height=0;
+        layout.Controls.Add(head,0,0);layout.Controls.Add(meta,0,1);layout.Controls.Add(previewHost,0,2);layout.Controls.Add(timing,0,3);layout.Controls.Add(gainRow,0,4);layout.Controls.Add(status,0,5);layout.Controls.Add(actions,0,6);
+        if(Engine.Kind(source) is not ("video" or "audio")&&Engine.Ext(source) is not ("gif" or "apng"))layout.RowStyles[3].Height=0;
         tips.SetToolTip(canvas,L.T("Тяни углы рамки или саму рамку. Shift + перетаскивание: новая рамка.","Drag corners or move the selection. Shift + drag draws a new crop."));
         tips.SetToolTip(timeline,L.T("Нижние ручки: начало и конец. Верхняя шкала: просмотр. Стрелки: один кадр.","Drag the lower handles to trim. Click above to scrub. Arrow keys step one frame."));
         tips.SetToolTip(play,play.AccessibleName);
@@ -271,20 +323,25 @@ internal sealed class MediaEditor : Form
     }
     protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);using var edge=new Pen(card);e.Graphics.DrawRectangle(edge,0,0,Width-1,Height-1);}
     static string Clock(double t)=>TimeSpan.FromSeconds(Math.Max(0,t)).ToString(t>=3600?@"h\:mm\:ss\.ff":@"mm\:ss\.ff",CultureInfo.InvariantCulture);
-    void UpdateDetails(){if(media==null)return;var r=EditIO.PixelCrop(media,canvas.Selection);meta.Text=Path.GetFileName(source)+"   ·   "+media.Width+" × "+media.Height+"   →   "+r.Width+" × "+r.Height+(media.Timed?"   MP4":"   PNG");
+    void UpdateDetails(){if(media==null)return;
+        if(media.AudioOnly)meta.Text=Path.GetFileName(source)+"   ·   "+Clock(media.Duration)+"   →   "+EditIO.AudioTarget(source).Extension.TrimStart('.').ToUpperInvariant();
+        else {var r=EditIO.PixelCrop(media,canvas.Selection);meta.Text=Path.GetFileName(source)+"   ·   "+media.Width+" × "+media.Height+"   →   "+r.Width+" × "+r.Height+(media.Timed?"   MP4":"   PNG");}
         hint.Text=media.Timed?Clock(timeline.Position)+"    ["+Clock(timeline.Start)+" – "+Clock(timeline.End)+"]":"";
-        if(ready&&!working)status.Text=media.Timed?L.T("Тяни углы кадра и границы фрагмента.","Drag crop corners and trim handles."):L.T("Обведи нужную область или потяни за угол рамки.","Draw a crop or drag a corner of the frame.");}
+        if(ready&&!working)status.Text=media.AudioOnly?L.T("Выбери фрагмент и отрегулируй громкость.","Choose a range and adjust volume."):media.Timed?L.T("Тяни углы кадра и границы фрагмента.","Drag crop corners and trim handles."):L.T("Обведи нужную область или потяни за угол рамки.","Draw a crop or drag a corner of the frame.");}
     async Task InitializeFile()
     {
-        try{media=await EditIO.Inspect(source,lifetime.Token);if(IsDisposed)return;canvas.Bind(media);
+        try{media=await EditIO.Inspect(source,lifetime.Token);if(IsDisposed)return;
+            if(media.HasAudio){gainRow.Visible=true;((TableLayoutPanel)gainRow.Parent!).RowStyles[4].Height=44;}
+            if(media.AudioOnly){canvas.Visible=false;audioSurface.Visible=true;audioSurface.BringToFront();reset.Visible=false;ready=true;save.Enabled=true;}
+            else canvas.Bind(media);
             if(media.Timed){timing.Visible=true;timeline.Bind(media);}
-            await RefreshFrame();if(IsDisposed||!ready)return;UpdateDetails();
+            if(!media.AudioOnly)await RefreshFrame();if(IsDisposed||!ready)return;UpdateDetails();
         }catch(OperationCanceledException){if(!lifetime.IsCancellationRequested)status.Text=L.T("Чтение заняло слишком много времени.","Reading the file timed out.");}catch(Exception ex){Report(ex);}
     }
     void Report(Exception ex){if(IsDisposed||Disposing)return;status.Text=L.T("Ошибка: ","Error: ")+ex.Message;tips.SetToolTip(status,status.Text);}
     async Task RefreshFrame()
     {
-        if(media==null||IsDisposed)return;
+        if(media==null||IsDisposed||media.AudioOnly)return;
         still?.Cancel();using var job=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);still=job;
         try{var b=await EditIO.Preview(media,media.Timed?timeline.Position:0,job.Token);
             if(IsDisposed||job.IsCancellationRequested){b.Dispose();return;}canvas.Frame(b);ready=true;save.Enabled=reset.Enabled=true;
@@ -299,12 +356,13 @@ internal sealed class MediaEditor : Form
         double t=timeline.Position;if(t<timeline.Start||t>=timeline.End-media.FramePeriod)t=timeline.Start;
         double clipEnd=timeline.End;lastPreviewAudioBytes=0;still?.Cancel();debounce.Stop();using var job=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);playback=job;play.Text="■";
         try{
+            if(media.AudioOnly){await PlayAudioOnly(media,t,clipEnd,job.Token);return;}
             int w=(int)Math.Clamp(Math.Round(Math.Min(640,360*media.DisplayAspect)),2,640),h=(int)Math.Clamp(Math.Round(w/media.DisplayAspect),2,360);
             var start=new ProcessStartInfo(Engine.Ffmpeg!){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             foreach(var a in new[]{"-hide_banner","-v","error","-nostdin","-ss",t.ToString("0.######",CultureInfo.InvariantCulture)}.Concat(EditIO.Source(media.Source)).Concat(new[]{"-t",(timeline.End-t).ToString("0.######",CultureInfo.InvariantCulture),"-map","0:v:0","-an","-vf",$"fps=12,scale={w}:{h}","-c:v","rawvideo","-pix_fmt","bgra","-f","rawvideo","pipe:1"}))start.ArgumentList.Add(a);
             using var proc=Process.Start(start)!;using var reg=job.Token.Register(()=>{try{if(!proc.HasExited)proc.Kill(true);}catch{}});
             var err=proc.StandardError.ReadToEndAsync();byte[] buf=new byte[w*h*4];var elapsed=new Stopwatch();int index=0;
-            using var sound=media.HasAudio?new PreviewAudio():null;
+            using var sound=media.HasAudio?new PreviewAudio{GainProvider=()=>Volatile.Read(ref gainPercent)}:null;
             using var audioStop=CancellationTokenSource.CreateLinkedTokenSource(job.Token);Task? soundTask=null;
             try{while(!job.IsCancellationRequested){int n=0;while(n<buf.Length){int got=await proc.StandardOutput.BaseStream.ReadAsync(buf.AsMemory(n),job.Token);if(got==0)break;n+=got;}if(n!=buf.Length)break;
                 if(!elapsed.IsRunning){
@@ -328,6 +386,20 @@ internal sealed class MediaEditor : Form
             if(!job.IsCancellationRequested && sound?.Error is string audioError)Report(new IOException(L.T("Не удалось воспроизвести звук: ","Could not play audio: ")+audioError));
         }catch(OperationCanceledException){}catch(Exception ex){if(!job.IsCancellationRequested)Report(ex);}
         finally{if(playback==job)playback=null;if(!IsDisposed)play.Text="▶";}
+    }
+    async Task PlayAudioOnly(EditInfo info,double start,double end,CancellationToken token)
+    {
+        using var sound=new PreviewAudio{GainProvider=()=>Volatile.Read(ref gainPercent)};
+        using var stop=CancellationTokenSource.CreateLinkedTokenSource(token);
+        var task=Task.Run(()=>sound.Run(info.Source,start,end-start,stop.Token));
+        try{
+            bool active=await sound.Ready.WaitAsync(TimeSpan.FromSeconds(4),token);
+            if(active){
+                var timer=Stopwatch.StartNew();
+                while(!task.IsCompleted){await Task.Delay(30,token);if(IsDisposed)break;audioSurface.Peak=sound.Peak;timeline.Seek(Math.Min(end,start+timer.Elapsed.TotalSeconds),false);UpdateDetails();}
+            }
+            await task;if(!token.IsCancellationRequested&&!IsDisposed){timeline.Seek(end,false);UpdateDetails();if(sound.Error is string message)Report(new IOException(message));}
+        }finally{stop.Cancel();await task;lastPreviewAudioBytes=sound.BytesQueued;if(!IsDisposed)audioSurface.Peak=0;}
     }
     internal static bool AudioUiSelfTest(string source,string silent,string output)
     {
@@ -364,14 +436,62 @@ internal sealed class MediaEditor : Form
         File.WriteAllText(output,JsonSerializer.Serialize(new{passed,playbackChecks,log}));
         return passed;
     }
+    internal static bool GainUiSelfTest(string video,string audio,string output)
+    {
+        Directory.CreateDirectory(output);
+        var checks=new List<object>();var errors=new List<string>();
+        foreach(var input in new[]{video,audio})
+        {
+            var dest=Path.Combine(output,Engine.Kind(input));Directory.CreateDirectory(dest);
+            var prefs=new WheelPrefs{OutputDirectory=dest};prefs.Normalize();
+            using var form=new MediaEditor(input,prefs){ShowInTaskbar=false,Opacity=0};
+            form.Shown+=async (_,_)=>{
+                try{
+                    var deadline=DateTime.UtcNow.AddSeconds(15);
+                    while(!form.ready&&DateTime.UtcNow<deadline)await Task.Delay(50);
+                    if(!form.ready||!form.gainRow.Visible||form.gain.Value!=100)throw new IOException("Gain controls unavailable: "+form.status.Text);
+                    if(!Gesture.ChoicesFor([input],prefs,1).Contains("edit")||!Gesture.ChoicesFor([input],prefs,2).Contains("edit"))throw new IOException("Edit radial action missing");
+                    var before=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(input));
+                    form.timeline.Seek(.25,false);form.timeline.Mark(true);form.timeline.Seek(1.25,false);form.timeline.Mark(false);form.timeline.Seek(.25,false);
+                    form.gain.Value=200;
+                    if(form.gainValue.Text!="200%"||form.gainPercent!=200)throw new IOException("Gain slider did not apply");
+                    form.PerformLayout();using(var bmp=new Bitmap(form.Width,form.Height)){form.DrawToBitmap(bmp,new Rectangle(0,0,bmp.Width,bmp.Height));bmp.Save(Path.Combine(dest,"editor.png"));}
+                    var playTask=form.PlayOrPause();
+                    for(int i=0;i<30&&form.timeline.Position<.45&&!playTask.IsCompleted;i++)await Task.Delay(50);
+                    if(form.timeline.Position<.45)throw new IOException("Playback did not advance");
+                    form.gain.Value=0;await Task.Delay(180);form.gain.Value=200;
+                    form.StopPlayback();await playTask.WaitAsync(TimeSpan.FromSeconds(4));
+                    if(form.lastPreviewAudioBytes==0)throw new IOException("Preview returned no audio");
+                    await form.SaveCopy();
+                    string ext=form.media!.AudioOnly?EditIO.AudioTarget(input).Extension:".mp4";
+                    var saved=Directory.GetFiles(dest,"*_edited"+ext).Single();
+                    var result=await EditIO.Inspect(saved,CancellationToken.None);
+                    double rmsSource=await FeatureTests.Rms(input,.3,.5),rmsOutput=await FeatureTests.Rms(saved,.05,.5),ratio=rmsOutput/rmsSource;
+                    var zero=await EditIO.Save(form.media,new RectangleF(0,0,1,1),.25,1.25,dest,22,192,CancellationToken.None,0);
+                    double mute=await FeatureTests.Rms(zero,.05,.5);
+                    bool unchanged=before.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(input)));
+                    bool ok=result.AudioOnly==form.media.AudioOnly&&result.HasAudio&&Math.Abs(result.Duration-1)<.12&&ratio>1.8&&ratio<2.2&&mute<1&&unchanged;
+                    checks.Add(new{kind=Engine.Kind(input),ratio,mute,result.Duration,unchanged,preview=form.lastPreviewAudioBytes,saved,ok});
+                    if(!ok)throw new IOException("Gain export validation failed");
+                }catch(Exception ex){errors.Add(ex.ToString());}
+                finally{form.Close();}
+            };
+            Application.Run(form);
+        }
+        byte[] clip=[0x10,0x27,0x00,0x80];PreviewAudio.ApplyGain(clip,4,400);
+        bool clipOk=BitConverter.ToInt16(clip,0)==short.MaxValue&&BitConverter.ToInt16(clip,2)==short.MinValue;
+        bool passed=clipOk&&errors.Count==0&&checks.Count==2;
+        File.WriteAllText(Path.Combine(output,"gain-check.json"),JsonSerializer.Serialize(new{passed,clipOk,checks,errors}));
+        return passed;
+    }
     async Task SaveCopy()
     {
-        if(media==null||!ready||working)return;StopPlayback();debounce.Stop();still?.Cancel();working=true;reset.Enabled=canvas.Enabled=timing.Enabled=false;save.Text=L.T("Отмена","Cancel");
+        if(media==null||!ready||working)return;StopPlayback();debounce.Stop();still?.Cancel();working=true;reset.Enabled=canvas.Enabled=timing.Enabled=gainRow.Enabled=false;save.Text=L.T("Отмена","Cancel");
         status.Text=L.T("Сохраняю новую копию…","Saving a new copy…");using var job=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);export=job;
-        try{var path=await EditIO.Save(media,canvas.Selection,timeline.Start,timeline.End,prefs.OutputDirectory,prefs.VideoCrf,prefs.AudioBitrate,job.Token);
+        try{var path=await EditIO.Save(media,canvas.Selection,timeline.Start,timeline.End,prefs.OutputDirectory,prefs.VideoCrf,prefs.AudioBitrate,job.Token,Volatile.Read(ref gainPercent));
             if(!IsDisposed){status.Text=L.T("Сохранено: ","Saved: ")+path;tips.SetToolTip(status,path);}
         }catch(OperationCanceledException){if(!IsDisposed)status.Text=L.T("Отменено. Оригинал не изменён.","Cancelled. Original unchanged.");}catch(Exception ex){Report(ex);}
-        finally{export=null;working=false;if(!IsDisposed){save.Text=L.T("Сохранить копию","Save a copy");reset.Enabled=canvas.Enabled=timing.Enabled=true;}}
+        finally{export=null;working=false;if(!IsDisposed){save.Text=L.T("Сохранить копию","Save a copy");reset.Enabled=canvas.Enabled=timing.Enabled=gainRow.Enabled=true;}}
     }
     protected override void OnFormClosing(FormClosingEventArgs e){if(working&&e.CloseReason==CloseReason.UserClosing&&MessageBox.Show(this,L.T("Отменить сохранение и закрыть редактор?","Cancel the export and close the editor?"),Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes){e.Cancel=true;return;}debounce.Stop();lifetime.Cancel();base.OnFormClosing(e);}
     protected override void Dispose(bool disposing){if(disposing){lifetime.Cancel();debounce.Dispose();tips.Dispose();}base.Dispose(disposing);}

@@ -1,5 +1,11 @@
 # Changes / Изменения
 
+## 1.2.5 - Audio gain and standalone audio editing
+- Edit audio files from the Shift/Ctrl radial menu, trim and preview with a live level meter.
+- Adjust playback and exported audio gain on audio and video files from 0% to 400%, with a one-click reset.
+- Preserve common audio output formats or use WAV; originals remain unchanged.
+- Verify 200% gain and 0% mute on real MP4/WAV exports.
+
 ## 1.2.4 - Audio in the video editor
 - Play the selected video's first audio stream through the Windows default playback device during preview; no separate FFplay install or temporary files.
 - Pause, seek, trim and close stop the preview audio; silent inputs remain silent.

@@ -78,6 +78,11 @@ try {
      if($run.ExitCode -ne 0){if(Test-Path -LiteralPath $result){Get-Content -LiteralPath $result};throw "Audio preview failed: $check"}
      $pass.Add("$check : True")
    }
+   Make-Fixture @('-f','lavfi','-i','sine=frequency=550:sample_rate=48000:duration=3','-af','volume=0.03','-c:a','pcm_s16le','preview-gain.wav')
+   $gainDir=Join-Path $dir 'gain-preview';New-Item -ItemType Directory -Path $gainDir|Out-Null
+   $run=Start-Process -FilePath $exe -ArgumentList ('--gain-ui-test "'+(Join-Path $dir 'preview-tone.mp4')+'" "'+(Join-Path $dir 'preview-gain.wav')+'" "'+$gainDir+'"') -WindowStyle Hidden -Wait -PassThru
+   if($run.ExitCode -ne 0){$failure=Join-Path $gainDir 'gain-check.json';if(Test-Path -LiteralPath $failure){Get-Content -LiteralPath $failure};throw "Gain preview failed: $($run.ExitCode)"}
+   $pass.Add("--gain-ui-test : True")
  }
  if(Get-ChildItem -LiteralPath $dir -Filter '.ct-*'){throw 'Остались временные файлы'}
  [pscustomobject]@{ok=$true;cases=$pass.Count;headless_ui=$true;qa_dir=$dir;formats=@($pass)} | ConvertTo-Json -Depth 3

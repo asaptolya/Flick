@@ -1,6 +1,13 @@
 using System.Security.Cryptography;
 namespace ConverterTools;
 internal static class FeatureTests {
+ internal static async Task<double> Rms(string source,double from,double duration){
+  using var p=System.Diagnostics.Process.Start(PreviewAudio.Decoder(source,from,duration))!;
+  using var bytes=new MemoryStream();var err=p.StandardError.ReadToEndAsync();await p.StandardOutput.BaseStream.CopyToAsync(bytes);await p.WaitForExitAsync();await err;
+  var b=bytes.ToArray();if(p.ExitCode!=0||b.Length<4)throw new IOException("Cannot decode RMS");
+  double sum=0;for(int i=0;i+1<b.Length;i+=2){double s=BitConverter.ToInt16(b,i);sum+=s*s;}
+  return Math.Sqrt(sum/(b.Length/2d));
+ }
  internal static async Task<bool> AudioPreview(string source,string silent,string report){
   var m=await EditIO.Inspect(source,CancellationToken.None);var n=await EditIO.Inspect(silent,CancellationToken.None);
   if(!m.HasAudio||n.HasAudio)throw new InvalidDataException("Audio stream detection");

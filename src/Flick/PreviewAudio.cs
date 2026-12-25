@@ -37,6 +37,18 @@ internal sealed class PreviewAudio : IDisposable
     internal long BytesQueued{get;private set;}
     internal long BytesPlayed{get;private set;}
     internal string? Error{get;private set;}
+    internal Func<int>? GainProvider{get;init;}
+    int peak;
+    internal int Peak=>Volatile.Read(ref peak);
+    internal static int ApplyGain(byte[] pcm,int length,int percent){
+        int factor=Math.Clamp(percent,0,400),maximum=0;
+        for(int i=0;i+1<length;i+=2){
+            int input=(short)(pcm[i]|(pcm[i+1]<<8));int amplified=Math.Clamp(input*factor/100,short.MinValue,short.MaxValue);
+            pcm[i]=(byte)(amplified&255);pcm[i+1]=(byte)((amplified>>8)&255);
+            maximum=Math.Max(maximum,Math.Abs(amplified));
+        }
+        return maximum*100/32768;
+    }
     static void Check(uint code){if(code!=0)throw new IOException("Audio output error "+code);}
     internal static ProcessStartInfo Decoder(string path,double from,double length)
     {
@@ -66,7 +78,7 @@ internal sealed class PreviewAudio : IDisposable
                     var b=buffers[i++%buffers.Length];
                     while(!b.Finished)await Task.Delay(4,ct).ConfigureAwait(false);
                     if(b.Prepared){Check(waveOutUnprepareHeader(device,b.Ptr,HeaderSize));b.Prepared=false;}
-                    Marshal.Copy(pcm,0,b.Data,n);
+                    Volatile.Write(ref peak,ApplyGain(pcm,n,GainProvider?.Invoke()??100));Marshal.Copy(pcm,0,b.Data,n);
                     Marshal.StructureToPtr(new Header{data=b.Data,length=(uint)n},b.Ptr,false);
                     Check(waveOutPrepareHeader(device,b.Ptr,HeaderSize));b.Prepared=true;
                     Check(waveOutWrite(device,b.Ptr,HeaderSize));b.Queued=true;BytesQueued+=n;

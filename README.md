@@ -1,4 +1,4 @@
-# Flick 1.2.4
+# Flick 1.2.5
 
 ![Flick settings](assets/screenshots/settings-preview.png)
 
@@ -45,7 +45,7 @@ Flick is a small, local Windows file converter and media editor. It is designed 
 
 Input aliases include JPEG/JPE, TIF, APNG, AVIF, HEIC/HEIF, ICO, PPM/PGM/PBM, DDS, EXR, HDR, JXL, QOI, many audio formats (including APE), and numerous video containers. Decode support depends on the installed FFmpeg build. No arbitrary format renaming, HEIC output, PDF conversion, RAR/7z, old binary Office files or unsupported document/presentation/subtitle translations are implied.
 
-**Edit** is available for a single supported image or video. It opens a borderless, resizable editor with actual preview, spatial crop, handles, and in/out trimming on a timeline for timed media. Seek on the timeline or play a preview with sound through the default Windows playback device. Silent clips and GIFs remain silent; pausing, seeking or closing stops playback; export a new PNG or MP4 (H.264 with available original audio encoded as AAC). The editor never changes the source. It does not invent audio or missing frames.
+**Edit** is available for a single supported image, video or audio file. It opens a borderless, resizable editor with actual preview, spatial crop, handles, and in/out trimming on a timeline for timed media. Seek on the timeline or play a preview with sound through the default Windows playback device. Silent clips and GIFs remain silent; pausing, seeking or closing stops playback; export a new PNG or MP4 (H.264 with available original audio encoded as AAC). For both video and audio, adjust Volume from 0% to 400%; the slider affects playback live and the saved copy. 100% is the original level; high gain may clip loud audio. Audio-only editing supports trim and a live playback-level meter, preserving common formats (MP3, M4A, AAC, FLAC, OGG, Opus, AIFF, WAV) or exporting WAV for other sources. The editor never changes the source. It does not invent audio or missing frames.
 
 **Quality and conversion details.** Video converters keep the first video/audio streams, not subtitles, secondary tracks or original metadata. Static image conversion from animated input uses the first frame. GIF and animated WebP preserve timed frames; GIF is palette-limited. Odd video dimensions may be padded by one pixel. Lossless formats do not obey lossy quality sliders. Template resizing does not enlarge images beyond their original dimensions.
 
@@ -70,7 +70,7 @@ dotnet build .\src\Flick\Flick.csproj -c Release -o .\app --configfile .\NuGet.C
 .\tests\verify.ps1 -AppFolder app
 ```
 
-Run the optional audio-device regression with `-AudioPreview` (plays a very quiet synthetic tone). Tests generate tiny synthetic solid-colour pictures, silence and test patterns; check format conversion, source hashes, collisions, error cases, cancellation, settings persistence and wheel geometry. The optional feature test verifies actual template dimensions, Edit/format choices and watched-folder new-only behaviour. No personal files or online media are needed.
+Run the optional audio-device regression with `-AudioPreview` (plays a very quiet synthetic tone and verifies doubled and muted audio exports). Tests generate tiny synthetic solid-colour pictures, silence and test patterns; check format conversion, source hashes, collisions, error cases, cancellation, settings persistence and wheel geometry. The optional feature test verifies actual template dimensions, Edit/format choices and watched-folder new-only behaviour. No personal files or online media are needed.
 
 CLI: `Flick.exe --convert <format> <file> <existing_output_folder> <new_report.json>`. Return codes 0 success, 2 conversion failure, 3 report creation failure, 64 invalid syntax.
 

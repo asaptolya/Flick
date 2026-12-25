@@ -52,6 +52,7 @@ internal static class Program {
     if(a.Length==1&&a[0] is "--install-menu" or "--remove-menu"){try{Desktop.InMenu=a[0]=="--install-menu";return Desktop.InMenu==(a[0]=="--install-menu")?0:2;}catch{return 3;}}
     if(a.Length==3&&a[0]=="--cancel-test"){using var cancel=new CancellationTokenSource();cancel.CancelAfter(15);try{Engine.ConvertFile(a[1],"mp4",a[2],1,cancel.Token).GetAwaiter().GetResult();return 2;}catch(OperationCanceledException){return 0;}catch{return 3;}}
     ApplicationConfiguration.Initialize();
+    if(a.Length==4&&a[0]=="--gain-ui-test"){try{return MediaEditor.GainUiSelfTest(a[1],a[2],a[3])?0:2;}catch(Exception e){File.WriteAllText(Path.Combine(a[3],"failure.txt"),e.ToString());return 4;}}
     if(a.Length==4&&a[0]=="--audio-preview-ui-test"){try{return MediaEditor.AudioUiSelfTest(a[1],a[2],a[3])?0:2;}catch(Exception e){File.WriteAllText(a[3],e.ToString());return 4;}}
     if(a.Length==4&&a[0]=="--audio-preview-test"){try{return FeatureTests.AudioPreview(a[1],a[2],a[3]).GetAwaiter().GetResult()?0:2;}catch(Exception e){File.WriteAllText(a[3],e.ToString());return 4;}}
     if(a.Length==3&&a[0]=="--feature-test"){try{return FeatureTests.Run(a[1],a[2]).GetAwaiter().GetResult()?0:2;}catch(Exception e){File.WriteAllText(Path.Combine(a[2],"failure.txt"),e.ToString());return 4;}}
